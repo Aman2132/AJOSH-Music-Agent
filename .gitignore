@@ -1,0 +1,12 @@
+/node_modules/
+/dist/
+/runtime/
+/runtime-downloads/
+/library.json*
+/Music/
+.env
+.env.*
+*.log
+*.part
+.DS_Store
+Thumbs.db

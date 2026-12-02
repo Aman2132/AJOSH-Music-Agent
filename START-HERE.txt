@@ -1,0 +1,41 @@
+AJOSH MUSIC AGENT v0.5.0
+Private by AJOSH.
+
+NEW INSTALLATION
+
+1. Extract the entire ZIP to a permanent folder on Windows.
+2. Open the extracted AJOSH-MusicAgent folder. Run Setup-AJOSH.exe and
+   select Install and launch. Keep the files together in that folder.
+3. Open Guided setup. Import watch-history.json from Google Takeout
+   or continue with the history AJOSH already recognizes.
+4. Verify local AI, run the classification test, check audio tools,
+   and choose the songs you want to save.
+5. Confirm your permitted scope and select Analyze & download my music.
+   You can keep using AJOSH during processing. Activity stays visible above
+   the player. Chrome and Edge sync are optional.
+6. Select Open my music library, choose Offline, and play a saved song.
+
+EXISTING INSTALLATION
+
+1. Quit AJOSH from the Windows system tray. Back up
+   %APPDATA%\music-agent\library.json and any custom source files.
+2. Extract the whole ZIP to a new permanent folder. Keep the prior app
+   folder for rollback.
+3. If the old installation uses the same Electron version as this package,
+   copy its full runtime and runtime-downloads folders into the new
+   AJOSH-MusicAgent folder. You can also use Launch-Windows.cmd with the
+   working copied runtime after the initial setup. Keep AppData and music.
+4. Run Setup-AJOSH.exe and select Install and launch. Graphical setup
+   smoke-tests and reuses the compatible runtime where available.
+5. Check that Diagnostics reports v0.5.0 and your library is present.
+   Continue Guided setup. Existing imports, local models and music can
+   be reused. See UPGRADE-README.txt for rollback.
+
+Setup-AJOSH.exe is the original unsigned launcher for the included
+graphical setup script. The ZIP includes complete app source. Initial
+setup may need Internet access to fetch the pinned Electron runtime.
+The launcher is not a standalone bundled installer. The existing WinForms
+installer opens its log through Open log.
+
+Live Windows installation, real Ollama inference and provider audio
+downloads still need device verification. See TEST-RESULTS.txt.

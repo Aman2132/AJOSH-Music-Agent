@@ -1,0 +1,46 @@
+AJOSH MUSIC AGENT v0.5.0 — VERIFICATION
+December 2, 2026
+
+Baseline
+  31 of 31 tests passed on the supplied v0.4.0 archive before changes.
+
+Release automated tests
+  37 of 37 Node tests passed on Linux with Node 24.22.3.
+  Included all baseline coverage, with startup assertions updated for the
+  new renderer. Added wizard, task lifecycle, selection/storage, performance
+  policy and complete main-process workflow tests.
+
+  Imported the same Takeout fixture twice. Read a prior-version library and
+  checked its backup, favorites, pairing, manual classification and failed
+  queue. Exercised wizard gating, persisted cursor, classification result
+  commits, authorized direct download, video download queue, concurrent read
+  while a bulk action ran, duplicate rejection, pause/resume, audio
+  registration and HTTP byte ranges.
+
+  The main process was run with simulated Electron objects and controlled
+  Ollama and provider responses. FFprobe validated real sample audio, and
+  FFmpeg 7.1.5 created and probed a playable FLAC in the baseline enhancement
+  test. An authenticated local HTTP pairing and playback request was tested.
+  WinGet behavior and Windows installer regression checks were source-level.
+
+Browser checks
+  The real renderer ran in Chromium with simulated preload and fictional
+  track data. Startup smoke, all eleven navigation destinations, Library
+  list/grid and offline filtering were verified. The history action showed
+  measured activity, preserved button width, and recovered from a simulated
+  error. Contextual messages survived navigation and concurrent background
+  activity did not replace the active user status. Wizard Next/Previous,
+  verification gates and navigation after reload were verified.
+
+  Eight views were checked for horizontal overflow and dock placement at
+  1440 x 940, 1280 x 800, 1024 x 768, 820 x 640, 700 x 540 and 560 x 640.
+  The browser decoded a local WAV fixture, and the enhanced selection
+  updated and played the fixture. This validates player interactions and
+  the browser decoder. The desktop media handler was checked separately
+  with real file byte ranges in the main-process harness.
+
+Windows sign-off pending
+  Actual Windows setup, installed runtime and shortcut creation, real
+  Windows display scaling, live Ollama/Qwen and GPU allocation, provider
+  downloads, and unpacked browser-extension pairing still need verification
+  on Windows. Native installer build, signing and launch were unavailable.
