@@ -3,7 +3,7 @@ const {spawn}=require('node:child_process');const core=require('./core');
 const extras={master:true,discover:false,enhance:false,preset:'balanced',format:'original',modelChoice:'auto',aiProvider:'ollama',jamendoId:'',startup:false,performanceMode:'balanced',youtubeAuto:false,youtubeHistoryAuto:false,youtubePermission:false,wizardStep:0,languages:[],genres:[],excludeUncertain:true,quality:'best',maxStorage:0,batchLimit:0,parallelLimit:0};
 function migrate(s){
  const settings={...extras,...s.settings};
- const wizard=s.wizard?{...s.wizard,evidence:{...s.wizard.evidence}}:require('./wizard').defaults();
+ const wizard=require('./wizard').migrate(s.wizard);
  if(settings.aiProvider==='groq'){
   // Retired cloud connections must not silently start using another AI provider.
   settings.aiProvider='rules';settings.aiAuto=false;

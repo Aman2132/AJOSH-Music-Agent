@@ -78,7 +78,7 @@ async function setup(report,choice='auto',{previous='',approve=false,signal}={})
  return model;
 }
 const resultSchema={type:'object',additionalProperties:false,required:['items'],properties:{items:{type:'array',items:{type:'object',additionalProperties:false,required:['id','kind','title','artist','genre','language','mood'],properties:{id:{type:'string'},kind:{type:'string',enum:['music','other','unknown']},title:{type:'string'},artist:{type:'string'},genre:{type:'string'},language:{type:'string'},mood:{type:'string'}}}}}};
-function normalizeBatch(items){if(!Array.isArray(items)||items.length<1||items.length>20)throw new AIError('INPUT','Batch size must be between 1 and 20',{recoverable:false});const ids=new Set();return items.map(item=>{const id=String(item.id||'');if(!/^[a-f0-9]{16,64}$|^[\w-]{11}$/.test(id)||ids.has(id))throw new AIError('INPUT','Invalid or duplicate track ID',{recoverable:false});ids.add(id);return {id,title:String(item.title||'').slice(0,280),artist:String(item.artist||'').slice(0,160),kind:String(item.kind||'unknown').slice(0,20)};});}
+function normalizeBatch(items){if(!Array.isArray(items)||items.length<1||items.length>20)throw new AIError('INPUT','Batch size must be between 1 and 20',{recoverable:false});const ids=new Set();return items.map(item=>{const id=String(item.id||'');if(!/^[a-f0-9]{16,64}$|^[\w-]{11}$/.test(id)||ids.has(id))throw new AIError('INPUT','Invalid or duplicate track ID',{recoverable:false});ids.add(id);return {id,title:String(item.title||'').slice(0,280),artist:String(item.artist||'').slice(0,160),kind:String(item.kind||'unknown').slice(0,20),plays:Math.max(0,Math.floor(Number(item.plays)||0))};});}
 function validateResponse(raw,inputs){
  if(!raw||typeof raw!=='object'||!Array.isArray(raw.items))throw new AIError('SCHEMA','AI reply is missing the items array');
  const ids=new Set(inputs.map(i=>i.id)),seen=new Set(),valid=new Map(),errors=new Map();
@@ -102,4 +102,11 @@ async function analyzeBatch(model,items,{signal,fetcher=fetch}={}){
  return {...validateResponse(value,batch),metrics:{eval_count:Number(result.eval_count)||0,eval_duration:Number(result.eval_duration)||0,total_duration:Number(result.total_duration)||0},budget};
 }
 async function analyze(model,track,opts){const id=String(track.id||'00000000000');const result=await analyzeBatch(model,[{...track,id}],opts);if(!result.valid.has(id))throw new AIError('SCHEMA',result.errors.get(id)||'No valid classification');return result.valid.get(id);}
-module.exports={AIError,req,status,setup,recommend,detectInstall,analyze,analyzeBatch,normalizeBatch,validateResponse,resultSchema};
+async function recommendations(model,prompt,{signal,fetcher=fetch,count=20}={}){
+ const schema={type:'object',required:['recommendations'],properties:{recommendations:{type:'array',items:{type:'object',required:['title','artist','reason'],properties:{title:{type:'string'},artist:{type:'string'},reason:{type:'string'}}}}}};
+ const budget=Math.max(2048,Math.min(50,Math.max(20,Number(count)||20))*160);
+ const result=await req('/api/generate',{model,prompt,stream:false,format:schema,options:{temperature:0.3,num_predict:budget}},120000,{signal,fetcher});
+ if(result.done!==true||result.done_reason==='length')throw new AIError('TRUNCATED','Local AI did not finish its recommendations. Try again.');
+ try{return JSON.parse(result.response);}catch{throw new AIError('INNER_JSON','Local AI returned invalid recommendation JSON.');}
+}
+module.exports={recommendations,AIError,req,status,setup,recommend,detectInstall,analyze,analyzeBatch,normalizeBatch,validateResponse,resultSchema};

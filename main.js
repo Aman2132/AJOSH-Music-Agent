@@ -50,6 +50,7 @@ function selectProvider(provider,model){
  if(state.settings.aiProvider!==provider||state.wizard.evidence.ai?.model!==model){
   delete state.wizard.evidence.test;
   delete state.wizard.evidence.reviewSkipped;
+  delete state.wizard.evidence.taste;
   state.settings.aiAuto=false;
  }
  state.settings.aiProvider=provider;
@@ -58,6 +59,7 @@ function selectProvider(provider,model){
 const chatgptSample={id:'testtrack01',title:'The Beatles - Let It Be (Official Audio)',artist:'The Beatles',kind:'unknown'};
 
 const activeModel=()=>wizard.activeModel(state.settings);
+const providerReady=()=>!!activeModel()&&state.wizard.evidence.ai?.model===activeModel();
 async function infer(batch,signal) {
  if(useChatGPT())return chatgpt.classify(await chatgptSession(signal),state.settings.chatgptModel,batch,signal);
  if(useManual())throw new ai.AIError('SYSTEMIC','Use the ChatGPT JSON panel to classify songs.');
@@ -117,17 +119,19 @@ async function checkSystem(){
 }
 const log=msg=>{state.logs.unshift({time:new Date().toISOString(),message:String(msg).slice(0,600)});state.logs=state.logs.slice(0,300);};
 function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(state));fs.renameSync(tmp,file);rowsCache=null;}
-function rows(){return rowsCache??=core.tracks(state).map(t=>({...t,favorite:!!state.favorites[t.id],enhanced:state.enhanced[t.id]||null,metadata:state.metadata[t.id]||null,reviewState:reviewState(t),job:state.jobs[t.id]||t.videoIds.map(v=>state.youtubeQueue?.[v]).find(j=>j&&j.status==='failed')||null}));}
+function rows(){return rowsCache??=core.tracks(state).map(t=>({...t,excluded:require('./playlist').isExcluded(state,t),thumbnail:t.videoIds[0]&&/^[\w-]{11}$/.test(t.videoIds[0])?'https://i.ytimg.com/vi/'+t.videoIds[0]+'/mqdefault.jpg':'',favorite:!!state.favorites[t.id],enhanced:state.enhanced[t.id]||null,metadata:state.metadata[t.id]||null,reviewState:reviewState(t),job:state.jobs[t.id]||t.videoIds.map(v=>state.youtubeQueue?.[v]).find(j=>j&&j.status==='failed')||null}));}
+function recommendationInput(){return rows().filter(t=>t.plays>=state.settings.minPlays&&!t.excluded);}
 function snapshot(){
  const connection=readChatGPT();
  return {chatgpt:{connected:!!connection?.accessToken,active:connection?.clientId||'',email:connection?.email||'',models:chatgptChoices,
   accounts:Object.values(chatgptProfiles().accounts).map(({clientId,email})=>({id:clientId,email}))},
  manualBatch:state.chatgptBatch?{count:state.chatgptBatch.items.length,test:state.chatgptBatch.test}:null,
- recommendations:state.recommendations||[],
- reviewAvailable:!!activeModel()&&(useManual()||wizard.confirmed('ai',state,live())),
+ recommendations:state.recommendations||[],recommendationTarget:discovery.count(recommendationInput()),
+ downloadQueue:require('./playlist').queue(rows(),state.youtubeQueue,state.settings,state.wizard.scope||'approved'),
+ reviewAvailable:!!activeModel()&&(useManual()||providerReady()),
  listening:selection.listeningSummary(rows(),state.settings),
  downloadPreview:{approved:downloadAvailability('approved'),'permitted-history':downloadAvailability('permitted-history')},
- tracks:rows(),settings:{...state.settings,jamendoId:state.settings.jamendoId},total:Object.keys(state.events).length,logs:state.logs,lastRun:state.lastRun,bridge,running,aiBusy,aiMessage,progress,queueBusy,setupBusy,setupMessage,ffmpeg,resources:{ram:os.totalmem(),free:os.freemem(),cpu:os.cpus().length,load:os.loadavg()[0]},analytics:up.analytics(rows()),version:require('./package.json').version,aiStats:state.aiStats||{},aiEligible:candidates().length,aiFailures:Object.values(state.aiFailures||{}).slice(-30),youtubeQueue:Object.entries(state.youtubeQueue||{}).slice(-40).map(([id,q])=>({id,title:rows().find(t=>t.videoIds.includes(id))?.title,...q})),youtubeTools:ytStatus,historyPlan:history.plan(rows(),state.youtubeQueue,state.settings.minPlays,t=>selection.matches(t,state.settings)),youtubeCounts:history.counts(state.youtubeQueue),extensionLastSync:state.extensionLastSync||null,extensionPairedAt:state.extensionPairedAt||null,wizard:wizard.view(state,live()),tasks:tasks.list(),system,runtime,playlists:state.playlists,selection:selection.preview(rows(),state.settings),effectivePolicy:engine.policy(state.settings.performanceMode,resourcePolicy())};}
+ tracks:rows(),settings:{...state.settings,jamendoId:state.settings.jamendoId},total:Object.keys(state.events).length,logs:state.logs,lastRun:state.lastRun,bridge,running,aiBusy,aiMessage,progress,queueBusy,setupBusy,setupMessage,ffmpeg,resources:{ram:os.totalmem(),free:os.freemem(),cpu:os.cpus().length,load:os.loadavg()[0]},analytics:up.analytics(rows()),version:require('./package.json').version,aiStats:state.aiStats||{},aiEligible:candidates().length,aiFailures:Object.values(state.aiFailures||{}).slice(-30),youtubeQueue:Object.entries(state.youtubeQueue||{}).map(([id,q])=>({id,title:rows().find(t=>t.videoIds.includes(id))?.title,...q})),youtubeTools:ytStatus,historyPlan:history.plan(rows(),state.youtubeQueue,state.settings.minPlays,t=>selection.matches(t,state.settings)),youtubeCounts:history.counts(state.youtubeQueue),extensionLastSync:state.extensionLastSync||null,extensionPairedAt:state.extensionPairedAt||null,wizard:wizard.view(state,live()),tasks:tasks.list(),system,runtime,playlists:state.playlists,selection:selection.preview(rows(),state.settings),effectivePolicy:engine.policy(state.settings.performanceMode,resourcePolicy())};}
 function update(force=false){if(!force&&Date.now()-lastUpdate<250)return;lastUpdate=Date.now();if(win&&!win.isDestroyed())win.webContents.send('update',snapshot());}
 function reg(n,fn){ipcMain.handle(n,async(e,...args)=>{if(e.sender!==win?.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame?.url!==entryURL)throw Error('Untrusted renderer');return fn(...args);});}
 function track(id){const t=rows().find(x=>x.id===id);if(!t)throw Error('Track not found');return t;}
@@ -140,11 +144,11 @@ function report(stage,current,total,detail='',more={}){
  }
 }
 function checkStop(){controller?.signal.throwIfAborted();}
-async function importFile(p){const stat=await fsp.stat(p);if(stat.size>250*1024*1024)throw Error('History file exceeds 250 MB.');report('Reading listening history',null,null,'Opening Takeout JSON');const data=JSON.parse(await fsp.readFile(p,'utf8'));if(!Array.isArray(data))throw Error('Expected Takeout JSON array');const staged={events:{}};for(let i=0;i<data.length;i+=3000){checkStop();core.importEvents(staged,core.parseHistory(data.slice(i,i+3000)));report('Importing listening history',Math.min(i+3000,data.length),data.length,'Watch events');await new Promise(r=>setImmediate(r));}checkStop();const added=core.importEvents(state,Object.values(staged.events));log(`Imported ${added} new events.`);save();report('Importing listening history',data.length,data.length,'Imported watch events');update(true);return added;}
+async function importFile(p){const stat=await fsp.stat(p);if(stat.size>250*1024*1024)throw Error('History file exceeds 250 MB.');report('Reading listening history',null,null,'Opening Takeout JSON');const data=JSON.parse(await fsp.readFile(p,'utf8'));if(!Array.isArray(data))throw Error('Expected Takeout JSON array');const staged={events:{}};for(let i=0;i<data.length;i+=3000){checkStop();core.importEvents(staged,core.parseHistory(data.slice(i,i+3000)));report('Importing listening history',Math.min(i+3000,data.length),data.length,'Watch events');await new Promise(r=>setImmediate(r));}checkStop();const added=core.importEvents(state,Object.values(staged.events));if(added){delete state.wizard.evidence.taste;delete state.wizard.evidence.playlist;}log(`Imported ${added} new events.`);save();report('Importing listening history',data.length,data.length,'Imported watch events');update(true);return added;}
 
 function aiInput(track){
  const channel=track.uploads?.find(upload=>core.knownArtist(upload.channel))?.channel;
- return {id:track.id,title:track.title,artist:core.knownArtist(track.artist)?track.artist:channel?'Channel: '+channel:track.artist,kind:track.kind};
+ return {id:track.id,title:track.title,artist:core.knownArtist(track.artist)?track.artist:channel?'Channel: '+channel:track.artist,kind:track.kind,plays:track.plays};
 }
 function reviewState(track){
  if(!selection.needsReview(track))return '';
@@ -354,7 +358,7 @@ async function runAIOnly(limit=10,test=false,retry=false,approvedIds){
  running=true;update(true);
  try{
   if(useManual())throw Error('Use the ChatGPT JSON panel to classify tracks.');
-  if(!activeModel()||!wizard.confirmed('ai',state,live()))throw Error('Verify your AI provider in Guided setup.');
+  if(!activeModel()||!providerReady())throw Error('Verify your AI provider in Guided setup.');
   if(!useRemote())runtime=await ai.status();
   const r=await runClassification(limit,test,retry,approvedIds);
   const failedTest=test&&(!r.completed||state.wizard.evidence.test.usable<1);
@@ -372,6 +376,7 @@ async function runYouTubeQueue(force=false,onlyVideo=null,{all=false,singlePermi
  const byVideo=new Map(rows().flatMap(t=>t.videoIds.map(id=>[id,t])));
  const pending=Object.entries(state.youtubeQueue).filter(([id,q])=>{
   if(onlyVideo&&id!==onlyVideo)return false;
+  if(!onlyVideo&&byVideo.get(id)?.excluded)return false;
   if(!onlyVideo&&q.origin==='history'&&!state.settings.youtubeHistoryAuto)return false;
   if(!onlyVideo&&q.origin!=='history'&&q.origin!=='manual'&&!state.settings.youtubeAuto)return false;
   return history.canProcess(q,byVideo.get(id),track=>!!track&&selection.matches(track,state.settings),onlyVideo?Infinity:Date.now());
@@ -438,13 +443,42 @@ function register(){
   if(!useRemote()&&!useManual()&&!useRules()&&(s.aiModel!==state.settings.aiModel||s.modelChoice!==state.settings.modelChoice&&s.modelChoice!=='auto'&&s.modelChoice!==s.aiModel)){
    delete state.wizard.evidence.ai;delete state.wizard.evidence.test;
   }
+  if(['minPlays','languages','genres','excludeUncertain'].some(key=>JSON.stringify(s[key])!==JSON.stringify(state.settings[key]))){delete state.wizard.evidence.taste;delete state.wizard.evidence.playlist;}
   state.settings=s;
   if(section==='criteria')state.wizard.evidence.criteria=new Date().toISOString();
   if(section==='performance')state.wizard.evidence.performance=s.performanceMode;
   persist();
  },read);
  reg('selectionPreview',input=>selection.preview(rows(),selection.preferences(input,state.settings)));
- reg('wizardMove',action=>{const result=wizard.navigate(state,live(),action);persist();return result;});
+ operation('chooseDownloads','Updating download selection',(_task,ids,included)=>{
+  require('./playlist').choose(state,rows(),ids,included);persist();
+ },read);
+ operation('confirmPlaylist','Confirming playlist',()=>{state.wizard.evidence.playlist=new Date().toISOString();persist();},read);
+ operation('analyzeTaste','Analyzing your music taste',async({signal})=>{
+  if(!activeModel()||useManual()||state.wizard.evidence.ai?.model!==activeModel())throw Error('Verify ChatGPT or local AI first.');
+  const result=await runAIOnly(Infinity);
+  if(result.status!=='completed')throw Error(result.reason||'Song identification is incomplete. Resume it before generating suggestions.');
+  const sample=recommendationInput();
+  report('Finding recommendations from your play counts',null,null);
+  const prompt=discovery.prompt(sample);
+  const value=useChatGPT()?await chatgpt.complete(await chatgptSession(signal),state.settings.chatgptModel,prompt,signal):await ai.recommendations(state.settings.aiModel,prompt,{signal,count:discovery.count(sample)});
+  state.recommendations=discovery.read(value,rows(),discovery.count(recommendationInput()));
+  state.wizard.evidence.taste={time:new Date().toISOString(),sample:sample.filter(t=>t.kind==='music').length};
+  persist();return state.recommendations.length;
+ });
+ operation('addRecommendation','Adding recommendation to playlist',(_task,id)=>{
+  const item=state.recommendations?.find(t=>t.id===id);
+  if(!item)throw Error('Recommendation is no longer available.');
+  state.recommendedLibrary??={};state.recommendedLibrary[id]={id,title:item.title,artist:item.artist};
+  delete state.downloadExcluded?.[id];delete state.wizard.evidence.playlist;delete state.wizard.evidence.automation;persist();
+ },read);
+ operation('recommendSource','Finding recommended audio',async({signal},id)=>{
+  const t=track(id);if(t.method!=='recommendation')throw Error('Choose an added recommendation.');
+  const source=await up.discover(t,state.settings.jamendoId);signal.throwIfAborted();
+  if(!source)throw Error('No exact downloadable match was found. You can add an authorized source in track details.');
+  state.sources[id]=source;persist();return {found:true};
+ });
+ reg('wizardMove',action=>{const result=wizard.navigate(state,live(),action);if(['direct','ai'].includes(action))state.settings.master=false;if(action==='direct')selectProvider('rules',null);persist();return result;});
  operation('aiStatus','Checking local AI',async()=>{const local=await ai.status();runtime={...local,recommended:ai.recommend(local.models,state.settings.modelChoice,state.settings.aiModel)};update(true);return runtime;},read);
  operation('aiSetup','Setting up local AI',async({signal},approve)=>{
   aiBusy=true;update(true);
@@ -534,19 +568,19 @@ function register(){
  operation('chatgptDiscard','Clearing pending ChatGPT batch',()=>{delete state.chatgptBatch;persist();});
  operation('recommend','Getting song recommendations',async({signal})=>{
   if(!useChatGPT())throw Error('Verify ChatGPT in Guided setup to request recommendations here.');
-  const value=await chatgpt.complete(await chatgptSession(signal),state.settings.chatgptModel,discovery.prompt(rows()),signal);
-  state.recommendations=discovery.read(value,rows());persist();return state.recommendations.length;
+  const value=await chatgpt.complete(await chatgptSession(signal),state.settings.chatgptModel,discovery.prompt(recommendationInput()),signal);
+  state.recommendations=discovery.read(value,rows(),discovery.count(recommendationInput()));persist();return state.recommendations.length;
  });
  operation('recommendCopy','Preparing recommendation prompt',async()=>{
-  clipboard.writeText(discovery.prompt(rows()));await shell.openExternal('https://chatgpt.com/');
+  clipboard.writeText(discovery.prompt(recommendationInput()));await shell.openExternal('https://chatgpt.com/');
  },read);
  operation('recommendImport','Importing song recommendations',(_task,raw)=>{
-  state.recommendations=discovery.read(chatgpt.parseJson(raw),rows());persist();return state.recommendations.length;
+  state.recommendations=discovery.read(chatgpt.parseJson(raw),rows(),discovery.count(recommendationInput()));persist();return state.recommendations.length;
  });
  operation('recommendSave','Saving recommended song',async({signal},id)=>{
   const suggestion=state.recommendations?.find(item=>item.id===id);
   if(!suggestion)throw Error('Recommendation is no longer available.');
-  if(rows().some(item=>item.id===id))throw Error('This song is already in your library.');
+  if(rows().some(item=>item.id===id&&(item.download||item.method!=='recommendation')))throw Error('This song is already in your library.');
   report('Checking for a licensed recording',null,null,suggestion.title);
   const source=await up.discover(suggestion,state.settings.jamendoId);
   signal.throwIfAborted();
@@ -570,7 +604,7 @@ function register(){
   const count=Object.keys(state.aiFailures).length;state.aiFailures={};persist();return count;
  },read);
  operation('aiTrack','Classifying track',async(_task,id)=>{
-  if(!activeModel()||!wizard.confirmed('ai',state,live()))throw Error('Verify an AI provider in Guided setup first.');
+  if(!activeModel()||!providerReady())throw Error('Verify an AI provider in Guided setup first.');
   const t=track(id);if(t.source||t.download)throw Error('Linked track cannot be reclassified.');
   return analyze(t);
  });
@@ -611,12 +645,12 @@ function register(){
  reg('stopTask',(id,mode)=>{
   if(!tasks.stop(id,mode==='pause'))return false;
   const name=tasks.list().find(t=>t.id===id)?.name;
-  if(/automation|downloading music|download queue|listening activity/i.test(name||'')){state.settings.master=false;persist();}
+  if(/automation|saving selected music|resuming music|downloading music|download queue|listening activity/i.test(name||'')){state.settings.master=false;persist();}
   return true;
  });
  operation('pause','Pausing scheduled automation',()=>{
   state.settings.master=false;
-  const current=tasks.list().find(t=>t.cancellable&&!t.endedAt&&/automation|downloading music|download queue/i.test(t.name));
+  const current=tasks.list().find(t=>t.cancellable&&!t.endedAt&&/automation|saving selected music|resuming music|downloading music|download queue/i.test(t.name));
   if(current)tasks.stop(current.id,true);
   persist();
  },read);
@@ -673,6 +707,18 @@ function register(){
   for(const [id,source] of links)state.sources[id]=source;
   persist();return {added:links.length};
  },{cancellable:false});
+ operation('exportLibrary','Exporting audio library',async({signal,progress})=>{
+  const saved=rows().filter(t=>t.download?.path);
+  if(!saved.length)throw Error('Save some songs offline before exporting your library.');
+  const r=await dialog.showOpenDialog(win,{title:'Choose where to create your exported music folder',buttonLabel:'Export here',properties:['openDirectory','createDirectory']});
+  if(r.canceled)return {status:'cancelled'};
+  if(!await up.ffStatus())throw Error('Verify or install FFmpeg in Settings before exporting songs with cover art.');
+  const result=await require('./library-export').exportLibrary(saved,r.filePaths[0],{
+   signal,progress:(stage,current,total,detail)=>progress(stage,current,total,'running',detail)
+  });
+  const error=await shell.openPath(result.folder);if(error)log('Export folder: '+result.folder+'; '+error);
+  return result;
+ },{exclusive:false});
  operation('backup','Exporting library backup',async()=>{
   const r=await dialog.showSaveDialog(win,{defaultPath:'AJOSH-library-backup.json'});
   if(r.canceled)return {status:'cancelled'};

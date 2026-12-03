@@ -25,7 +25,7 @@ function availability(rows, queue, settings, scope, now=Date.now()) {
  const selected=track=>!!track&&matches(track,settings);
  const result={ready:0,alreadySaved:0,noSource:0,needsLookup:0,waiting:0,needsAttention:0,review:0,filtered:0};
  for(const track of rows){
-  if(track.kind==='other'||track.plays<settings.minPlays)continue;
+  if(track.excluded||track.kind==='other'||(track.method!=='recommendation'&&track.plays<settings.minPlays))continue;
   if(track.kind==='unknown'||(settings.excludeUncertain&&needsReview(track))){result.review++;continue;}
   if(!selected(track)){result.filtered++;continue;}
   if(track.download){result.alreadySaved++;continue;}

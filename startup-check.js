@@ -34,7 +34,7 @@ async function validateStartup(){
 function assertStartup(result,expectedEvents){
  if(!result.ready||result.error||!result.initialHome||!result.bridgePreserved||result.total!==expectedEvents||
   result.homeCards!==result.expectedHome||!result.trackRows||!result.listVisible||!result.gridVisible||
-  result.wizardSteps!==10||!result.statusVisible||!['library','player','setup','automation','downloads','settings','diagnostics','insights','favorites','playlists','home'].every(k=>result.navigation[k])){
+  result.wizardSteps!==7||!result.statusVisible||!['library','player','setup','automation','downloads','settings','diagnostics','insights','favorites','playlists','home'].every(k=>result.navigation[k])){
   throw Error('AJOSH startup validation failed: '+JSON.stringify(result));
  }
  return result;

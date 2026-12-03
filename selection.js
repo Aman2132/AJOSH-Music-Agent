@@ -2,7 +2,8 @@
 const {norm} = require('./core');
 const GiB = 1024**3;
 function matches(track, settings) {
-  if (track.plays < settings.minPlays) return false;
+  if (track.excluded) return false;
+  if (track.method!=='recommendation' && track.plays < settings.minPlays) return false;
   if (track.kind === 'other' || (settings.excludeUncertain && needsReview(track))) return false;
   return [['languages','language'],['genres','genre']].every(([key, field]) => {
     const choices = settings[key] || [];

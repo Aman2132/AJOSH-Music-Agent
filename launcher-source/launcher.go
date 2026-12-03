@@ -59,9 +59,11 @@ func systemPowerShell() (string, error) {
 func setupCommand(ps, root, script string) *exec.Cmd {
 	// This child executes only the fingerprint-verified setup script. Bypass is process-only:
 	// no policy or Internet-zone marker is changed, and Group Policy still takes precedence.
-	cmd := exec.Command(ps, "-NoLogo", "-NoProfile", "-STA", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script)
+	cmd := exec.Command(ps, "-NoLogo", "-NoProfile", "-STA", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script)
 	cmd.Dir = root
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	// CREATE_NO_WINDOW suppresses the console only. SW_HIDE and -WindowStyle Hidden
+	// also hide the first WinForms dialog, leaving setup running without a window.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 	return cmd
 }
 

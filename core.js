@@ -91,8 +91,8 @@ function tracks(state){
  }
  for(const entry of Object.values(state.recommendedLibrary||{})){
   const {id,title,artist}=entry;
-  if(!grouped.has(id)&&state.downloads[id])grouped.set(id,{id,title,artist,kind:'music',review:[],method:'recommendation',
-   videoIds:[],uploads:[],plays:0,last:state.downloads[id].time||'',url:'',genre:'',language:'',mood:''});
+  if(!grouped.has(id))grouped.set(id,{id,title,artist,kind:'music',review:[],method:'recommendation',
+   videoIds:[],uploads:[],plays:0,last:state.downloads[id]?.time||'',url:'',genre:'',language:'',mood:''});
  }
  return [...grouped.values()].sort((a,b)=>b.plays-a.plays||b.last.localeCompare(a.last)).map(track=>({
   ...track,source:state.sources[track.id]||null,

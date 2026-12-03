@@ -10,34 +10,36 @@ const ai=require('../ai');
 const engine=require('../ai-engine');
 const gig=1024**3;
 
-test('wizard holds Next until acceptance, preserves position and does not clear prior evidence when navigating',()=>{
- const s=migrate(core.defaults('/music'));
- const tools={ffmpeg:true,youtubeTools:{available:true}};
- assert.throws(()=>wizard.navigate(s,tools,'next'),/Complete the requirement/);
- assert.throws(()=>wizard.navigate(s,tools,'skip'),/Complete the requirement/);
- s.wizard.evidence.welcome='verified';
- wizard.navigate(s,tools,'next');assert.equal(s.wizard.current,1);
- s.events.one={};wizard.navigate(s,tools,'next');
- const restored=migrate(JSON.parse(JSON.stringify(s)));
- assert.equal(restored.wizard.current,2);assert.deepEqual(wizard.view(restored,tools).completed,['welcome','history']);
- restored.settings.aiModel='qwen2.5:3b';assert.equal(wizard.confirmed('ai',restored,tools),false);
- restored.wizard.evidence.ai={model:'qwen2.5:3b'};
- wizard.navigate(restored,tools,'next');wizard.navigate(restored,tools,'previous');
- assert.equal(restored.wizard.current,2);assert.equal(wizard.confirmed('ai',restored,tools),true);
- restored.settings.aiModel='qwen2.5:1.5b';assert.equal(wizard.confirmed('ai',restored,tools),false);
-});
-test('present tools and zero usable AI results do not advance the corresponding wizard steps',()=>{
- const s=migrate(core.defaults('/music'));
- s.settings.aiModel='qwen2.5:3b';s.wizard.current=4;
- s.wizard.evidence.test={model:s.settings.aiModel,usable:0,failed:2,unresolved:2};
- const tools={ffmpeg:true,youtubeTools:{available:true}};
- assert.throws(()=>wizard.navigate(s,tools,'next'));
- s.wizard.evidence.test.usable=1;wizard.navigate(s,tools,'next');
- assert.throws(()=>wizard.navigate(s,tools,'next'));
+test('setup checks audio first, preserves progress, and direct review skips AI',()=>{
+ const s=migrate(core.defaults('/music')),tools={ffmpeg:true,youtubeTools:{available:true}};
+ assert.equal(wizard.steps[0],'prepare');assert.throws(()=>wizard.navigate(s,tools,'next'));
+ s.wizard.evidence.welcome='checked';assert.throws(()=>wizard.navigate(s,tools,'next'));
  s.wizard.evidence.audio='verified';wizard.navigate(s,tools,'next');
- s.wizard.current=8;assert.throws(()=>wizard.navigate(s,tools,'next'));
- wizard.navigate(s,tools,'skip');assert.equal(s.wizard.current,9);
+ s.events.one={};wizard.navigate(s,tools,'next');assert.equal(s.wizard.current,2);
+ assert.throws(()=>wizard.navigate(s,tools,'direct'));
+ s.wizard.evidence.criteria='saved';wizard.navigate(s,tools,'direct');assert.equal(s.wizard.current,4);
+ const restored=migrate(JSON.parse(JSON.stringify(s)));
+ assert.equal(restored.wizard.path,'direct');assert.equal(wizard.confirmed('ai',restored,tools),true);
+ assert.throws(()=>wizard.navigate(restored,tools,'next'));
+ restored.wizard.evidence.playlist='approved';wizard.navigate(restored,tools,'next');assert.equal(restored.wizard.current,5);
+ assert.throws(()=>wizard.navigate(restored,tools,'next'));
+ restored.wizard.evidence.automation={summary:{saved:1}};restored.wizard.pendingAutomation=true;
+ assert.throws(()=>wizard.navigate(restored,tools,'next'));
+ restored.wizard.pendingAutomation=false;wizard.navigate(restored,tools,'next');wizard.navigate(restored,tools,'finish');assert.equal(restored.wizard.finished,true);
 });
+
+test('AI setup requires verified inference and finished taste analysis; old progress migrates by step',()=>{
+ const s=migrate(core.defaults('/music')),tools={ffmpeg:true,youtubeTools:{available:true}};
+ s.wizard.current=2;s.wizard.evidence.criteria='saved';wizard.navigate(s,tools,'ai');assert.equal(s.wizard.current,3);
+ s.settings.aiModel='qwen2.5:3b';assert.throws(()=>wizard.navigate(s,tools,'next'));
+ s.wizard.evidence.ai={model:s.settings.aiModel};assert.throws(()=>wizard.navigate(s,tools,'next'));
+ s.wizard.evidence.taste={sample:20};wizard.navigate(s,tools,'next');assert.equal(s.wizard.current,4);
+ s.settings.aiModel='different';assert.equal(wizard.confirmed('ai',s,tools),false);
+ const old={current:7,evidence:{automation:{saved:4}},finished:false};
+ const migrated=wizard.migrate(old);assert.equal(migrated.current,4);assert.equal(migrated.version,2);assert.deepEqual(migrated.evidence,old.evidence);
+ assert.equal(old.version,undefined);
+});
+
 test('task progress, errors, cancellation and concurrent read operations keep independent identities',async()=>{
  const snapshots=[],manager=createTasks(tasks=>snapshots.push(tasks));
  let reached;

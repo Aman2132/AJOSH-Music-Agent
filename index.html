@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src ajosh-audio: 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.ytimg.com; media-src ajosh-audio: 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#101311">
   <title>AJOSH Music Agent</title>
   <link rel="icon" href="icon.png">
@@ -63,10 +63,12 @@
       </section>
       <section id="library" hidden aria-label="Music library">
         <div class="intro"><h2>Your music library</h2><p id="libraryCount"></p></div>
+        <div id="libraryExport"></div>
         <div class="view-tools">
           <div id="filters" class="tabs" aria-label="Track filter"></div>
           <div class="actions"><button id="listView" class="button icon-button" aria-label="List view" title="List view"><span data-icon="list"></span></button><button id="gridView" class="button icon-button" aria-label="Grid view" title="Grid view"><span data-icon="grid"></span></button></div>
         </div>
+        <div class="library-controls"><p id="libraryRange" role="status" aria-live="polite"></p><label>Tracks per page <select id="libraryPageSize" aria-label="Tracks per page"><option value="12">12</option><option value="24">24</option><option value="40">40</option><option value="80">80</option></select></label></div>
         <div id="libraryRows"></div><div id="libraryPager" class="pager"></div>
       </section>
       <section id="favorites" hidden aria-label="Favorites">
@@ -112,7 +114,7 @@
       <section id="setup" hidden aria-label="Guided setup">
         <div class="wizard-header"><div><div class="eyebrow">AJOSH SETUP</div><h2>Make it yours</h2></div><button class="button nav" data-page="home"><span data-icon="x"></span>Close setup</button></div>
         <div class="wizard-layout">
-          <aside class="wizard-aside" aria-label="Setup steps"><p id="wizardProgressLabel"></p><progress id="wizardProgress" max="10" value="0" aria-label="Completed steps"></progress><ol id="wizardSteps"></ol></aside>
+          <aside class="wizard-aside" aria-label="Setup steps"><p id="wizardProgressLabel"></p><progress id="wizardProgress" max="7" value="0" aria-label="Completed steps"></progress><ol id="wizardSteps"></ol></aside>
           <div class="wizard-main">
             <div id="wizardBody"></div>
             <div class="wizard-nav"><button id="previousStep" class="button"><span data-icon="left"></span>Previous</button><div class="actions"><button id="skipStep" class="button text" hidden>Skip for now</button><button id="nextStep" class="button primary">Next <span data-icon="arrow"></span></button></div></div>

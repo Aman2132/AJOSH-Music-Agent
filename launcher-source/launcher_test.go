@@ -78,7 +78,12 @@ func TestDownloadedVerifiedScriptRunsWithChildPolicyOnly(t *testing.T) {
 	if _, err := os.ReadFile(file + ":Zone.Identifier"); err != nil {
 		t.Fatal("launcher removed the script's Internet-zone marker")
 	}
-	if !cmd.SysProcAttr.HideWindow || cmd.Dir != root {
-		t.Fatal("setup must run hidden in its own directory")
+	if cmd.SysProcAttr.HideWindow || cmd.SysProcAttr.CreationFlags&0x08000000 == 0 || cmd.Dir != root {
+		t.Fatal("setup must suppress its console without hiding the graphical dialog")
+	}
+	for _, arg := range cmd.Args {
+		if strings.EqualFold(arg, "-WindowStyle") || strings.EqualFold(arg, "Hidden") {
+			t.Fatal("PowerShell window hiding also hides the setup dialog")
+		}
 	}
 }

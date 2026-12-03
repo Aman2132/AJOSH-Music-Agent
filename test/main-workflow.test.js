@@ -117,14 +117,22 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   let s=await call('snapshot');assert.equal(s.total,5);assert.equal(s.tracks.find(t=>t.id===direct.id).favorite,true);
   assert.equal(JSON.parse(await fs.readFile(library+'.v050-safety.bak','utf8')).token,old.token);
   await assert.rejects(()=>call('wizardMove','next'),/Complete the requirement/);
-  await call('systemCheck','system');await call('wizardMove','next');
+  await call('systemCheck','system');await call('audioCheck','prepare-audio');await call('wizardMove','next');
   const from=path.join(home,'watch-history.json');await fs.writeFile(from,JSON.stringify(input));d.setImport(from);
   let r=await call('import','history');assert.equal(r.added,0);
-  await call('wizardMove','next');await call('aiSetup','llm',false);
-  await call('wizardMove','next');await call('settings','performance',{performanceMode:'balanced'},'performance');
-  await call('wizardMove','next');await call('aiTest','smoke',false);
-  await call('wizardMove','next');await call('audioCheck','audio');
-  await call('wizardMove','next');await call('settings','criteria',{minPlays:2},'criteria');await call('wizardMove','next');
+  await call('wizardMove','next');await call('settings','criteria',{minPlays:2},'criteria');await call('wizardMove','ai');
+  await call('aiSetup','llm',false);
+  t.mock.method(ai,'recommendations',async(_model,prompt)=>{
+   assert.match(prompt,/"plays":2/);return {recommendations:[{title:'Fresh suggestion',artist:'New Artist',reason:'Similar music'}]};
+  });
+  await call('analyzeTaste','taste-analysis');
+  assert.equal((await call('snapshot')).tracks.filter(t=>t.download).length,0);
+  await call('chooseDownloads','exclude-direct',[direct.id],false);
+  s=await call('snapshot');assert.equal(s.downloadPreview.approved.ready,0);
+  assert.equal(s.tracks.find(t=>t.id===direct.id).excluded,true);
+  assert.equal(JSON.parse(await fs.readFile(library,'utf8')).downloadExcluded.aaaaaaaaaaa,true);
+  await call('chooseDownloads','include-direct',[direct.id],true);
+  await call('wizardMove','next');await call('confirmPlaylist','confirm-playlist');await call('wizardMove','next');
   await assert.rejects(()=>call('historyStart','bad-scope','permitted-history',false),/Confirm the acquisition scope/);
   const promise=call('historyStart','bulk','permitted-history',true);
   await started;
@@ -137,7 +145,7 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   assert.equal(s.tracks.filter(t=>t.download).length,1);
   pause=false;r=await call('resume','resume');assert.equal(r.status,'completed');assert.equal(calls,2);
   s=await call('snapshot');assert.equal(s.tracks.filter(t=>t.download).length,2);
-  assert.ok(s.wizard.completed.includes('automation'));
+  assert.ok(s.wizard.completed.includes('downloads'));
   const saved=s.tracks.find(t=>t.videoIds.includes('bbbbbbbbbbb'));
   const response=await d.media.get('ajosh-audio')(new Request('ajosh-audio://'+saved.id+'/original',{headers:{Range:'bytes=0-43'}}));
   assert.equal(response.status,206);assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii',0,4),'RIFF');
@@ -147,7 +155,7 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   const played=JSON.stringify([event('ddddddddddd','New song',6)]);
   assert.equal(await post('/events',old.token,played),200);
   assert.ok((await call('syncCheck','received')).received);
-  await call('wizardMove','next');await call('wizardMove','next');await call('wizardMove','finish');
+  await call('wizardMove','next');await call('wizardMove','finish');
   const finished=JSON.parse(await fs.readFile(library,'utf8'));
   assert.equal(finished.wizard.finished,true);
   assert.equal(finished.overrides.ccccccccccc.kind,'other');assert.equal(finished.youtubeQueue.ccccccccccc.status,'failed');
@@ -161,7 +169,7 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   await assert.rejects(()=>call('chatgptImport','wrong-batch',JSON.stringify({batchId:'wrong',items:[music]})),/different batch/);
   await call('chatgptImport','sample-reply',JSON.stringify({batchId:testPrompt.batchId,items:[music]}));
   s=await call('snapshot');
-  assert.ok(s.wizard.completed.includes('test'));
+  assert.equal(s.wizard.evidence.test.usable,1);
   assert.equal(s.settings.aiProvider,'chatgpt-json');
 
   const manualHistory=JSON.stringify([event('eeeeeeeeeee','Fifth recording',8),event('eeeeeeeeeee','Fifth recording',9)]);
@@ -183,7 +191,11 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   s=await call('snapshot');
   assert.ok(s.recommendations.some(x=>x.title==='Suggested song'));
   const recommended=s.recommendations.find(x=>x.title==='Suggested song');
+  await call('addRecommendation','add-recommendation',recommended.id);
+  assert.equal((await call('snapshot')).tracks.find(t=>t.id===recommended.id).download,null);
   t.mock.method(up,'discover',async()=>({url:'https://audio.example.org/song.wav',provider:'Jamendo'}));
+  await call('recommendSource','find-source',recommended.id);
+  assert.equal((await call('snapshot')).tracks.find(t=>t.id===recommended.id).download,null);
   await call('recommendSave','licensed-recording',recommended.id);
   s=await call('snapshot');
   const newTrack=s.tracks.find(x=>x.id===recommended.id);
@@ -227,7 +239,7 @@ test('the desktop handlers preserve upgrades, guard IPC and run classification t
   await call('useLocalRules','rules-only');
   s=await call('snapshot');
   assert.equal(s.settings.aiProvider,'rules');
-  assert.ok(s.wizard.completed.includes('ai')&&s.wizard.completed.includes('test'));
+  assert.equal(s.wizard.evidence.ai.model,null);
   assert.equal((await call('historyStart','rules-history','approved',true)).classified,0);
   assert.equal(chatgptClassify.mock.callCount(),3);
   const unresolved=JSON.stringify([event('ggggggggggg','Track 01',12),event('ggggggggggg','Track 01',13)]);

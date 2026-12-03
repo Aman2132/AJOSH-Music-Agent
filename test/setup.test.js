@@ -20,7 +20,8 @@ test('setup and launch use standalone runtime; npm is confined to optional packa
 test('renderer literal DOM IDs exist and are unique',()=>{
   const html=read('index.html'),js=read('renderer.js'),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
-  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),`Missing HTML ID ${m[1]}`);
+  const dynamic=[...js.matchAll(/\.id='([^']+)'/g)].map(m=>m[1]);
+  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1])||dynamic.includes(m[1]),`Missing HTML ID ${m[1]}`);
   for(const m of html.matchAll(/data-page="([^"]+)"/g))assert.ok(ids.includes(m[1]),`Missing nav section ${m[1]}`);
 });
 test('renderer is scoped and cannot redeclare the protected preload API',()=>{
@@ -35,9 +36,9 @@ test('renderer is scoped and cannot redeclare the protected preload API',()=>{
 });
 test('startup validation fails on empty render, lost bridge, missing navigation or a broken list toggle',()=>{
   const {assertStartup}=require('../startup-check');
-  const good={ready:true,initialHome:true,bridgePreserved:true,error:null,total:5,expectedHome:2,homeCards:2,trackRows:5,listVisible:true,gridVisible:true,wizardSteps:10,statusVisible:true,navigation:Object.fromEntries(['library','player','setup','automation','downloads','settings','diagnostics','insights','favorites','playlists','home'].map(x=>[x,true]))};
+  const good={ready:true,initialHome:true,bridgePreserved:true,error:null,total:5,expectedHome:2,homeCards:2,trackRows:5,listVisible:true,gridVisible:true,wizardSteps:7,statusVisible:true,navigation:Object.fromEntries(['library','player','setup','automation','downloads','settings','diagnostics','insights','favorites','playlists','home'].map(x=>[x,true]))};
   assert.equal(assertStartup(good,5),good);
-  for(const broken of [{ready:false},{trackRows:0},{bridgePreserved:false},{navigation:{...good.navigation,setup:false}},{gridVisible:false},{wizardSteps:7},{statusVisible:false},{error:'IPC error'}])assert.throws(()=>assertStartup({...good,...broken},5),/validation failed/);
+  for(const broken of [{ready:false},{trackRows:0},{bridgePreserved:false},{navigation:{...good.navigation,setup:false}},{gridVisible:false},{wizardSteps:6},{statusVisible:false},{error:'IPC error'}])assert.throws(()=>assertStartup({...good,...broken},5),/validation failed/);
 });
 
 test('runtime promotion occurs before smoke launch and preserves previous runtime on failure',()=>{
