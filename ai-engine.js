@@ -3,7 +3,8 @@
 const os=require('node:os');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const MODES={eco:{batch:3,parallel:1},balanced:{batch:8,parallel:1},turbo:{batch:12,parallel:2}};
-function policy(mode='balanced',{free=os.freemem(),total=os.totalmem(),batchLimit=12,parallelLimit=2,parallelCap=2}={}){
+function policy(mode='balanced',{free=os.freemem(),total=os.totalmem(),batchLimit,parallelLimit=2,parallelCap=2,cloud=false}={}){
+ if(cloud)return {batch:Math.min(20,batchLimit||20),parallel:1,paused:false};
  const preset=MODES[mode]||MODES.balanced;
  const base={batch:Math.min(preset.batch,batchLimit||12),parallel:Math.min(preset.parallel,parallelLimit||2,parallelCap||2)};
  if(free<1.5*1024**3||free/total<0.09)return {...base,batch:1,parallel:1,paused:true,reason:'Low available RAM'};

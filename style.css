@@ -245,3 +245,18 @@ dialog::backdrop {background:#090e09bb}
 .track-table>.action-group>.feedback {margin:8px 12px 0}
 .sync-steps {color:var(--quiet);padding-left:22px;margin:9px 0}
 .sync-steps li,.test-list p {margin-bottom:5px}
+
+.check-line,.action-help {display:flex;align-items:center;gap:7px}
+.control-help {position:relative;display:inline-flex;flex:0 0 auto}
+.help-trigger {display:grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;color:#d6e8c9}
+.help-content {display:none;position:absolute;z-index:4;inset-block-start:calc(100% + 5px);inset-inline-end:0;width:min(235px,66vw);padding:8px 10px;border:1px solid #52604c;border-radius:8px;background:#232b22;color:#f4f6f1;font-size:12px;line-height:1.45;box-shadow:0 8px 20px #0006}
+.control-help:hover .help-content,.control-help:focus-within .help-content {display:block}
+.response-box {display:grid;gap:6px;margin-block:12px}
+.response-box textarea {width:100%;min-height:86px;resize:vertical;padding:10px;border:1px solid #465043;border-radius:8px;background:#151a15;color:#f1f4ee;font:inherit}
+.transfer-progress progress {display:block;width:100%;margin-top:5px}
+.transfer-progress,.batch-caption {font-size:12px}
+.batch-caption {display:block;margin-top:8px}
+
+.guide-items {display:grid;gap:8px;margin-top:10px}
+.guide-upload {display:grid;gap:3px;padding:8px 0;border-bottom:1px solid #354136}
+.guide-upload small {color:var(--muted)}

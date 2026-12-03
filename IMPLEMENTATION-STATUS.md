@@ -1,4 +1,11 @@
-# AJOSH v0.5.0 implementation status
+# AJOSH v0.6.0-beta.3 implementation status
+
+Beta.3 removes Groq, corrects the ChatGPT Responses input contract, surfaces
+redacted provider diagnostics, and rebuilds the Windows launcher with a setup
+script fingerprint and child-process-only execution policy. The native launcher,
+Electron startup, Chromium workflow, and 47 Node tests pass on Windows.
+Live ChatGPT verification still requires signing in and testing the beta app;
+the isolated diagnostic did not have access to the saved protected credentials.
 
 | Area | Delivered | Verification |
 | --- | --- | --- |

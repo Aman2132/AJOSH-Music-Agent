@@ -1,46 +1,37 @@
-AJOSH MUSIC AGENT v0.5.0 — VERIFICATION
-December 2, 2026
+AJOSH MUSIC AGENT v0.6.0-beta.3
 
-Baseline
-  31 of 31 tests passed on the supplied v0.4.0 archive before changes.
+47 Node tests passed. The tests cover local play counts, grouping clear
+uploads, distinguishing remixes, older saved recordings, explicit AI
+review, manual metadata edits, source availability, cancellation and
+downloads through simulated providers.
 
-Release automated tests
-  37 of 37 Node tests passed on Linux with Node 24.22.3.
-  Included all baseline coverage, with startup assertions updated for the
-  new renderer. Added wizard, task lifecycle, selection/storage, performance
-  policy and complete main-process workflow tests.
+Chromium passed the Guided setup smoke test. The test checked the
+contributing uploads list, the optional AI confirmation, changing
+acquisition scope, both download progress indicators, and the final
+download summary. The existing playback and layout checks passed.
 
-  Imported the same Takeout fixture twice. Read a prior-version library and
-  checked its backup, favorites, pairing, manual classification and failed
-  queue. Exercised wizard gating, persisted cursor, classification result
-  commits, authorized direct download, video download queue, concurrent read
-  while a bulk action ran, duplicate rejection, pause/resume, audio
-  registration and HTTP byte ranges.
+Beta.3 verification on Windows (2026-12-03):
+- 47 Node tests passed, including Responses message-array requests,
+  redacted HTTP errors, admission detail responses, failed/truncated streams,
+  sign-in versus verification, and migration away from the removed Groq provider.
+- The desktop handler test now uses a private ephemeral loopback port so it
+  cannot pair with or modify a running user's AJOSH instance.
+- 2 native Go launcher tests passed: script fingerprint checks, and execution
+  of a harmless Internet-zone-marked script with a child-process-only policy.
+- Rebuilt Setup-AJOSH.exe passed --check-integrity with the shipped setup script.
+- Electron 45.5.0 native smoke check passed using a disposable user profile:
+  renderer, IPC, player navigation, and setup navigation.
+- Chromium workflow and playback checks passed at 1440x940, 1280x800,
+  1024x768, 820x640, 700x540, and 560x640.
 
-  The main process was run with simulated Electron objects and controlled
-  Ollama and provider responses. FFprobe validated real sample audio, and
-  FFmpeg 7.1.5 created and probed a playable FLAC in the baseline enhancement
-  test. An authenticated local HTTP pairing and playback request was tested.
-  WinGet behavior and Windows installer regression checks were source-level.
+Live ChatGPT classification remains unverified: the isolated diagnostic could
+not decrypt the existing saved account; it did not refresh or modify credentials.
+The confirmed request-contract defect (a string input instead of a message array)
+is corrected against the public OpenAI requirements. Test Verify and use ChatGPT
+in the beta app after signing in. Any remaining provider rejection now includes
+safe HTTP/error diagnostics rather than only the status code.
 
-Browser checks
-  The real renderer ran in Chromium with simulated preload and fictional
-  track data. Startup smoke, all eleven navigation destinations, Library
-  list/grid and offline filtering were verified. The history action showed
-  measured activity, preserved button width, and recovered from a simulated
-  error. Contextual messages survived navigation and concurrent background
-  activity did not replace the active user status. Wizard Next/Previous,
-  verification gates and navigation after reload were verified.
-
-  Eight views were checked for horizontal overflow and dock placement at
-  1440 x 940, 1280 x 800, 1024 x 768, 820 x 640, 700 x 540 and 560 x 640.
-  The browser decoded a local WAV fixture, and the enhanced selection
-  updated and played the fixture. This validates player interactions and
-  the browser decoder. The desktop media handler was checked separately
-  with real file byte ranges in the main-process harness.
-
-Windows sign-off pending
-  Actual Windows setup, installed runtime and shortcut creation, real
-  Windows display scaling, live Ollama/Qwen and GPU allocation, provider
-  downloads, and unpacked browser-extension pairing still need verification
-  on Windows. Native installer build, signing and launch were unavailable.
+A full fresh setup download, shortcut installation, NSIS packaging, real
+Ollama inference, and live permitted acquisition were not run in this repair.
+Setup-AJOSH.exe remains unsigned; organizational policy and SmartScreen may
+still require a signed publisher. No machine/user execution policy was changed.

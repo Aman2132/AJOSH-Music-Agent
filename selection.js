@@ -3,16 +3,32 @@ const {norm} = require('./core');
 const GiB = 1024**3;
 function matches(track, settings) {
   if (track.plays < settings.minPlays) return false;
-  if (track.kind === 'other' || (track.kind === 'unknown' && settings.excludeUncertain)) return false;
+  if (track.kind === 'other' || (settings.excludeUncertain && needsReview(track))) return false;
   return [['languages','language'],['genres','genre']].every(([key, field]) => {
     const choices = settings[key] || [];
     return !choices.length || choices.some(value => norm(value) === norm(track[field]));
   });
 }
+function needsReview(track) {
+  return track.kind === 'unknown' || !!(track.review?.length && !track.source && !track.download);
+}
+function listeningSummary(tracks, settings) {
+  const summary = {groupedUploads:0, atMinimum:0, rules:0, reviewed:0, needsReview:0, other:0};
+  for (const track of tracks) {
+    if (track.kind === 'music') summary.groupedUploads += Math.max(0, track.videoIds.length-1);
+    if (track.plays < settings.minPlays) continue;
+    if (track.kind === 'other') {summary.other++;continue;}
+    summary.atMinimum++;
+    if (needsReview(track)) summary.needsReview++;
+    else if (track.method === 'rules') summary.rules++;
+    else summary.reviewed++;
+  }
+  return summary;
+}
 function preview(tracks, settings) {
   const eligible = tracks.filter(t => matches(t,settings));
   return {music:eligible.filter(t=>t.kind==='music').length, uncertain:eligible.filter(t=>t.kind==='unknown').length,
-    saved:eligible.filter(t=>t.download).length, review:tracks.filter(t=>t.kind==='unknown'&&t.plays>=settings.minPlays).length};
+    saved:eligible.filter(t=>t.download).length, review:tracks.filter(t=>needsReview(t)&&t.plays>=settings.minPlays).length};
 }
 function preferences(input, previous) {
   const s = {...previous};
@@ -36,4 +52,4 @@ function budget(settings, downloads, filesystem) {
   const disk = filesystem ? filesystem.bavail * filesystem.bsize - 32*1024**2 : Infinity;
   return Math.floor(Math.min(limit,disk,250*1024**2));
 }
-module.exports = {matches, preview, preferences, budget};
+module.exports = {matches, needsReview, listeningSummary, preview, preferences, budget};

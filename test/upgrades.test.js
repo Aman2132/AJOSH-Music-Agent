@@ -1,4 +1,14 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');const core=require('../core'),u=require('../upgrades');
+test('retired Groq profiles move to local rules without losing music or starting another AI service',()=>{
+ const old=core.defaults('D:\\Music');old.settings.aiProvider='groq';old.settings.aiAuto=true;
+ old.downloads.song={path:'saved.flac'};old.metadata={song:{title:'Saved title'}};
+ old.wizard={current:4,evidence:{ai:{model:'groq-cloud'},test:{model:'groq-cloud',usable:1},welcome:'checked'},finished:false};
+ const migrated=u.migrate(old);
+ assert.equal(migrated.settings.aiProvider,'rules');assert.equal(migrated.settings.aiAuto,false);
+ assert.deepEqual(migrated.downloads,old.downloads);assert.deepEqual(migrated.metadata,old.metadata);
+ assert.equal(migrated.wizard.evidence.ai,undefined);assert.equal(migrated.wizard.evidence.test,undefined);
+ assert.equal(migrated.wizard.evidence.welcome,'checked');assert.equal(old.settings.aiProvider,'groq');
+});
 test('migration preserves all old data and opt-ins',()=>{const old=core.defaults('D:\\Music');old.settings.aiModel='qwen2.5:3b';old.settings.auto=true;old.downloads.x={path:'song.mp3'};const s=u.migrate(old);assert.equal(s.settings.folder,old.settings.folder);assert.equal(s.settings.aiModel,'qwen2.5:3b');assert.equal(s.settings.auto,true);assert.equal(s.settings.discover,false);assert.equal(s.token,old.token);assert.deepEqual(s.downloads,old.downloads);assert.equal(s.schema,2);});
 test('licensed source requires exact title, artist and explicit download permission',()=>{const t={title:'Morning Song',artist:'Example Artist'};const r={id:1,name:t.title,artist_name:t.artist,audiodownload_allowed:true,license_ccurl:'https://creativecommons.org/licenses/by/4.0/',audiodownload:'https://example.com/a.flac'};assert.equal(u.candidates(t,[r]).length,1);assert.equal(u.candidates(t,[{...r,audiodownload_allowed:false},{...r,artist_name:'Wrong'},{...r,license_ccurl:'https://example.com'},{...r,license_ccurl:'https://creativecommons.org/licenses/by-nd/4.0/'}]).length,0);});
 test('source discovery refuses ambiguous matches',async()=>{const t={title:'A',artist:'B'},r={name:'A',artist_name:'B',audiodownload_allowed:true,license_ccurl:'https://creativecommons.org/licenses/by/4.0/',audiodownload:'https://example.com/a.flac'};const f=async()=>new Response(JSON.stringify({headers:{status:'success'},results:[r,r]}));assert.equal(await u.discover(t,'test',f),null);});

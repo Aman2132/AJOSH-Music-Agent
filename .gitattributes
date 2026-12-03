@@ -1,0 +1,2 @@
+# The setup executable fingerprints the exact script bytes. Keep checkouts stable.
+Setup-AJOSH.ps1 text eol=lf

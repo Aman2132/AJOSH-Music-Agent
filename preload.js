@@ -2,8 +2,10 @@
 const {contextBridge,ipcRenderer}=require('electron');
 const api={};
 for (const name of [
+ 'chatgptConnect','chatgptModels','chatgptVerify','chatgptDisconnect','chatgptManage',
+ 'chatgptCopy','chatgptImport','chatgptDiscard','recommend','recommendCopy','recommendImport','recommendSave',
  'snapshot','systemCheck','import','folder','settings','selectionPreview','wizardMove',
- 'aiStatus','aiSetup','aiTest','aiBatch','retryAIFailures','aiTrack','audioCheck','audioSetup',
+ 'useLocalRules','reviewTracks','aiStatus','aiSetup','aiTest','aiBatch','retryAIFailures','aiTrack','audioCheck','audioSetup',
  'run','historyStart','resume','stopTask','pause','queueRun','youtubeRetry','youtubeSingle',
  'download','enhance','classify','source','manifest','backup','startup','favorite','playlist',
  'openFolder','extensionFolder','youtube','takeout','copyToken','syncCheck'

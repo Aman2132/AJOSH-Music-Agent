@@ -1,5 +1,13 @@
-AJOSH MUSIC AGENT v0.5.0
+AJOSH MUSIC AGENT v0.6.0-beta.3
 Private by AJOSH.
+
+AI PROVIDERS
+In Guided setup Step 3, choose local rules only or connect ChatGPT
+or Ollama for optional review of unclear tracks.
+For ChatGPT plan usage, select Continue with ChatGPT, approve access in
+your browser, then choose a model and select Verify and use ChatGPT.
+For manual ChatGPT, copy the sample prompt, paste it into ChatGPT and
+import the JSON reply, then repeat with Track batch for your history.
 
 NEW INSTALLATION
 
@@ -8,9 +16,10 @@ NEW INSTALLATION
    select Install and launch. Keep the files together in that folder.
 3. Open Guided setup. Import watch-history.json from Google Takeout
    or continue with the history AJOSH already recognizes.
-4. Verify local AI, run the classification test, check audio tools,
-   and choose the songs you want to save.
-5. Confirm your permitted scope and select Analyze & download my music.
+4. Set your play minimum and review unclear tracks. Edit them by hand,
+   request AI review, or continue with identified songs. Check audio tools.
+5. Choose a permitted scope, check the download preview, and select
+   Save selected music.
    You can keep using AJOSH during processing. Activity stays visible above
    the player. Chrome and Edge sync are optional.
 6. Select Open my music library, choose Offline, and play a saved song.
@@ -27,7 +36,7 @@ EXISTING INSTALLATION
    working copied runtime after the initial setup. Keep AppData and music.
 4. Run Setup-AJOSH.exe and select Install and launch. Graphical setup
    smoke-tests and reuses the compatible runtime where available.
-5. Check that Diagnostics reports v0.5.0 and your library is present.
+5. Check that Diagnostics reports v0.6.0-beta.2 and your library is present.
    Continue Guided setup. Existing imports, local models and music can
    be reused. See UPGRADE-README.txt for rollback.
 

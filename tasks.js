@@ -20,8 +20,8 @@ function createTasks(publish) {
     const abort = new AbortController();
     const task = {id, name, user, cancellable, group, abort, status:'queued', startedAt:new Date().toISOString()};
     entries.set(id, task);
-    function progress(stage, current, total, status = 'running', detail = '') {
-      Object.assign(task, {stage, current, total, status, detail});
+    function progress(stage, current, total, status = 'running', detail = '', details = {}) {
+      Object.assign(task, {stage, current, total, status, detail, ...details});
       publish(list());
     }
     publish(list());

@@ -65,7 +65,7 @@ function infoList(pairs) {
 }
 const activeStatuses=new Set(['queued','initializing','running','retrying']);
 const names={home:'Home',library:'Music library',favorites:'Favorites',playlists:'Playlists',player:'Now playing',downloads:'Downloads',insights:'Music insights',automation:'Automation',settings:'Settings',diagnostics:'Diagnostics',setup:'Guided setup'};
-const wizardNames=['Welcome','Listening history','Local AI','Performance','Classification test','Audio tools','Music selection','History automation','Browser sync','Setup complete'];
+const wizardNames=['Welcome','Listening history','AI provider','Performance','Track review','Audio tools','Music selection','History automation','Browser sync','Setup complete'];
 const keys=['welcome','history','ai','performance','test','audio','criteria','automation','sync','finish'];
 const pending=new Map(),feedback=new Map(),cache=new Map();
 let state, tracks=[], byId=new Map(), tasks=[], page='home', pinned=null, localStatus=null, search='', filter='All tracks', libraryPage=0, favoritesPage=0, downloadsPage=0, libraryView='list';
@@ -82,8 +82,8 @@ function reportText(t) {
  if(t.status==='completed')return t.reason||'Completed · '+t.name;
  if(!t.stage)return t.name+'…';
  const unit=t.stage==='Downloading audio'||t.stage==='Downloading local model';
- if(t.total>0)return t.stage+' · '+(unit?Math.min(100,Math.round(100*t.current/t.total))+'%':number(t.current)+' of '+number(t.total));
- return t.stage+'…';
+ if(t.total>0)return t.stage+' · '+(unit?Math.min(100,Math.round(100*t.current/t.total))+'%':number(t.current)+' of '+number(t.total))+(t.detail?' · '+t.detail:'');
+ return t.stage+(t.detail?' · '+t.detail:'…');
 }
 function tone(t) {
  return t?.status==='failed'?'error':activeStatuses.has(t?.status)?'busy':['paused','cancelled','completed-with-failures'].includes(t?.status)?'warn':'good';
@@ -109,7 +109,7 @@ function paintActivityList() {
  if(cache.get('taskList')===k)return;cache.set('taskList',k);
  $('taskList').replaceChildren(...(tasks.length?tasks.slice(0,20).map(t=>{
   const r=el('div','task-row',el('strong','',t.name),el('p','',reportText(t)));
-  if(t.total>0&&activeStatuses.has(t.status))r.append(progressBar(t.current,t.total));
+  if(activeStatuses.has(t.status))r.append(...taskBars(t));
   if(t.cancellable&&activeStatuses.has(t.status)){
    r.append(actionRow(prepare(button('Pause',()=>stop(t,'pause')),'pause-'+t.id,'Pausing…'),prepare(button('Cancel',()=>stop(t,'cancel'),'danger'),'cancel-'+t.id,'Cancelling…')));
   }else if(t.status==='paused'&&/automation|downloading music/i.test(t.name)){
@@ -128,6 +128,30 @@ function progressBar(current,total) {
  if(total>0){p.max=total;p.value=Math.min(current,total);}
  p.setAttribute('aria-label','Operation progress');return p;
 }
+function taskBars(task) {
+ if(!task)return [progressBar(0,0)];
+ const bars=[];
+ if(task.batch&&task.batch.total>1){
+  const {label,done,total}=task.batch;
+  bars.push(el('span','batch-caption',label+' · '+number(done)+' of '+number(total)+' processed'),
+   progressBar(done,total));
+ }
+ bars.push(progressBar(task.current,task.total));
+ return bars;
+}
+function transferSlot(id) {
+ const slot=el('div','transfer-progress');slot.dataset.transfer=id;slot.hidden=true;return slot;
+}
+function paintTransfers() {
+ for(const slot of document.querySelectorAll('[data-transfer]')){
+  const task=tasks.find(t=>t.trackId===slot.dataset.transfer&&activeStatuses.has(t.status));
+  const summary=task?reportText(task):'';
+  const detailKey=JSON.stringify([summary,task?.current,task?.total]);
+  if(slot.dataset.summary===detailKey)continue;
+  slot.dataset.summary=detailKey;slot.hidden=!task;
+  slot.replaceChildren(...(task?[el('span','',summary),progressBar(task.current,task.total)]:[]));
+ }
+}
 function paintFeedback() {
  for(const parent of document.querySelectorAll('[data-group]')){
   const name=parent.dataset.group;
@@ -137,12 +161,14 @@ function paintFeedback() {
   const t=running&&activityItem(running.id);
   const message=running?(t?reportText(t):running.loading):done?.message;
   const style=running?(t?tone(t):'busy'):done?.tone;
-  const k=JSON.stringify([message,style,t?.current,t?.total]);
+  const active=running&&(!t||activeStatuses.has(t.status));
+  const k=JSON.stringify([message,style,t?.current,t?.total,t?.batch,!!active]);
   if(out.dataset.last===k)continue;
   out.dataset.last=k;out.hidden=!message;out.dataset.tone=style||'good';
   out.replaceChildren(message||'');
-  if(running&&t?.total>0&&activeStatuses.has(t.status))out.append(progressBar(t.current,t.total));
+  if(active)out.append(...taskBars(t));
  }
+ paintTransfers();
 }
 function paintButtons() {
  for(const b of document.querySelectorAll('[data-op]')){
@@ -160,7 +186,8 @@ function prepare(b,key,loading,original,image,disabled=false) {
 }
 function opButton(label,loading,key,group,fn,className='',options={}) {
  const b=button('',()=>invoke(key,group,loading,fn,options),className,'',label);
- return prepare(b,key,loading,label,options.icon,options.disabled);
+ const prepared=prepare(b,key,loading,label,options.icon,options.disabled);
+ return options.help?el('span','action-help',prepared,info(options.help)):prepared;
 }
 async function invoke(key, group, loading, fn, {args=[],success='Done.',after}={}) {
  if(pending.has(key))return;
@@ -249,7 +276,7 @@ function favButton(t) {
  const b=opButton('','','favorite-'+t.id,'track-'+t.id,api.favorite,'icon-button',{args:[t.id],icon:'heart',success:v=>v?'Added to favorites.':'Removed from favorites.'});
  b.setAttribute('aria-pressed',String(t.favorite));b.setAttribute('aria-label',t.favorite?'Remove from favorites':'Add to favorites');b.title=b.getAttribute('aria-label');return b;
 }
-function statusText(t) {return t.download?'Saved offline':t.source?'Approved source':t.kind==='unknown'?'Needs review':t.kind==='other'?'Other video':'No saved audio';}
+function statusText(t) {return t.download?'Saved offline':t.source?'Approved source':t.reviewState||t.kind==='unknown'?'Needs review':t.kind==='other'?'Other video':'No saved audio';}
 function trackRow(t) {
  return el('div','track-row',trackName(t),el('span','',number(t.plays)),el('span','track-kind '+(t.download?'saved':''),statusText(t)),
   actionRow(t.download?button('Play',()=>play(t.id),'compact','play'):null,favButton(t),button('',()=>openTrack(t.id),'icon-button','more','Track details')));
@@ -283,7 +310,7 @@ function drawLibrary() {
  }));
  const query=search.trim().toLowerCase();
  const hits=tracks.filter(t=>(!query||(t.title+' '+t.artist).toLowerCase().includes(query))&&
-  (filter==='All tracks'||(filter==='Offline'&&t.download)||(filter==='Identified music'&&t.kind==='music')||(filter==='Needs review'&&t.kind==='unknown')));
+  (filter==='All tracks'||(filter==='Offline'&&t.download)||(filter==='Identified music'&&t.kind==='music'&&!t.reviewState)||(filter==='Needs review'&&(t.reviewState||t.kind==='unknown'))));
  libraryPage=Math.min(libraryPage,Math.max(0,Math.ceil(hits.length/40)-1));
  const visible=hits.slice(libraryPage*40,(libraryPage+1)*40);
  text('libraryCount',number(hits.length)+' tracks · '+number(offline().length)+' available offline');
@@ -320,9 +347,9 @@ function drawPlaylists() {
  }));
 }
 function drawInsights() {
- mount('insightRows',JSON.stringify(state.analytics),()=>Object.entries(state.analytics||{}).map(([name,items])=>panel(name[0].toUpperCase()+name.slice(1),
+ mount('insightRows',JSON.stringify([state.analytics,state.recommendations,state.settings.aiProvider,state.settings.jamendoId,offline().map(t=>t.id)]),()=>[recommendationsPanel(),...Object.entries(state.analytics||{}).map(([name,items])=>panel(name[0].toUpperCase()+name.slice(1),
   ...items.flatMap(([title,count])=>[el('div','chart-row',el('span','',title),el('span','',number(count))),progressBar(count,items[0][1])]),
-  items.length?null:el('p','','No listening data available.'))));
+  items.length?null:el('p','','No listening data available.')))]);
 }
 function control(label,name,value,options={}) {
  const n=options.choices?el('select'):el('input');n.name=name;
@@ -335,7 +362,33 @@ function control(label,name,value,options={}) {
  }
  return el('label','',label,n);
 }
-function check(label,name,checked) {const input=el('input');input.type='checkbox';input.name=name;input.checked=!!checked;return el('label','check',input,label);}
+const checkHelp={
+ excludeUncertain:'Keep tracks that still need review out of your download selection.',
+ aiAuto:'Use your selected AI provider to classify eligible tracks on the schedule.',
+ auto:'Save matching recordings with approved direct sources during scheduled runs.',
+ youtubePermission:'Allow automatic retrieval only for recordings you have permission to save.',
+ youtubeAuto:'Queue eligible songs from new listening events after browser sync.',
+ consent:'Send track titles and artist or channel names to this AI provider when classifying music.',
+ approved:'Confirm you have permission to save the recordings covered by the selected scope.',
+ enhance:'Create a separate enhanced copy of each saved recording.',
+ discover:'Look for a uniquely matching recording with explicit download permission on Jamendo.',
+ confirmed:'Confirm that the direct audio link allows you to download this recording.',
+};
+let helpId=0;
+function info(message) {
+ const id='control-help-'+(++helpId);
+ const hint=el('span','help-content',message);hint.id=id;hint.setAttribute('role','tooltip');
+ const trigger=el('button','help-trigger','i');trigger.type='button';
+ trigger.setAttribute('aria-label','More information');trigger.setAttribute('aria-describedby',id);
+ return el('span','control-help',trigger,hint);
+}
+function check(label,name,checked) {
+ const input=el('input');input.type='checkbox';input.name=name;input.checked=!!checked;
+ input.disabled=name==='aiAuto'&&state?.settings.aiProvider==='chatgpt-json';
+ const help=input.disabled?'Copy and import batches in the ChatGPT browser panel.':checkHelp[name];
+ return el('div','check-line',el('label','check',input,label),help?info(help):null);
+}
+
 function formValues(form) {
  const values={};
  for(const field of form.querySelectorAll('input,select')){
@@ -441,46 +494,116 @@ function drawWizard() {
   const done=w.completed.includes(keys[i]);
   const row=el('li','',el('span','step-num'+(done?' done':''),done?icon('check'):String(i+1)),title);
   if(i===index)row.setAttribute('aria-current','step');
-  if(done)row.setAttribute('aria-label',title+', complete');
+  if(done)row.setAttribute('aria-label',i===4&&w.evidence?.reviewSkipped?title+', skipped':title+', complete');
   return row;
  }));
- mount('wizardBody',index,()=>wizardPage(index));
+ mount('wizardBody',index+'-'+(index===4?state.settings.aiProvider:''),()=>wizardPage(index));
  $('previousStep').disabled=index===0||pending.has('wizard-move');
- $('skipStep').hidden=index!==8||w.completed.includes('sync');
+ const skip=$('skipStep');
+ skip.hidden=(index!==4||w.completed.includes('test'))&&(index!==8||w.completed.includes('sync'));
+ skip.textContent=index===4?'Continue with identified songs':'Skip for now';
  const next=$('nextStep');next.disabled=(index!==9&&!w.completed.includes(keys[index]))||pending.has('wizard-move');
- const label=index===9?'Open my music library':'Next';
+ const label=index===9?'Open my music library':index===4?'Continue to audio tools':'Next';
  if(next.dataset.label!==label){next.dataset.label=label;next.replaceChildren(label,icon('arrow'));}
 }
 function stepHeading(index,title,description) {
  return el('div','wizard-step-title',el('div','eyebrow','STEP '+(index+1)+' OF 10'),el('h3','',title),el('p','',description));
 }
+function chatgptPanel() {
+ const account=state.chatgpt||{};
+ const accounts=(account.accounts||[]).map((item,index)=>[item.id,(item.email||'ChatGPT')+' · Account '+(index+1)]);
+ const form=el('form','panel',el('h3','','ChatGPT'),
+  el('p','','Use an eligible ChatGPT plan to classify tracks and discover music.'),
+  el('p','',account.connected
+   ? (account.email?account.email+' · ':'')+(state.settings.aiProvider==='chatgpt'?'Using ChatGPT plan':'Connected. Verify a model to use your plan.')
+   : 'Connect your account in your browser.'),
+  accounts.length?el('div','form-grid',control('Account','account',account.active,{choices:[...accounts,['','Add a different account']]})):null,
+  check('Allow AJOSH to send track titles and artist or channel names to ChatGPT','consent',false));
+ form.append(formAction(form,'chatgpt-connect','chatgpt','Continue with ChatGPT','Waiting for browser sign-in…',api.chatgptConnect,
+  v=>[v.consent,v.account||''],'ChatGPT connected. Verify a model to start.'));
+ const content=[form];
+ if(account.connected){
+  const choices=(account.models||[]).map(model=>[model.id,model.name]);
+  const modelForm=el('form','panel',el('h3','','ChatGPT model'),
+   choices.length?el('div','form-grid',control('Model','model',choices.some(x=>x[0]===state.settings.chatgptModel)?state.settings.chatgptModel:choices[0][0],{choices})):null);
+  if(choices.length)modelForm.append(formAction(modelForm,'chatgpt-verify','chatgpt','Verify and use ChatGPT','Testing song classification…',api.chatgptVerify,
+   v=>[v.model],'ChatGPT returned a valid test result.'));
+  content.push(modelForm,actionRow(
+   opButton('Refresh models','Loading models…','chatgpt-models','chatgpt',api.chatgptModels,'',{success:'ChatGPT models loaded.'}),
+   opButton('Manage usage','Opening ChatGPT…','chatgpt-manage','chatgpt',api.chatgptManage,'',{success:'Opened ChatGPT settings.'}),
+   opButton('Disconnect','Disconnecting…','chatgpt-disconnect','chatgpt',api.chatgptDisconnect,'',{success:r=>r.revoked?'ChatGPT disconnected.':'Disconnected here. To remove remaining access, open ChatGPT settings.'})));
+ }
+ return group('chatgpt',el('div','stack',...content));
+}
+function responseBox(label) {
+ const input=el('textarea');input.rows=4;input.maxLength=500000;
+ return [el('label','response-box',label,input),input];
+}
+function chatgptJsonPanel() {
+ const [field,input]=responseBox('Paste the ChatGPT JSON reply');
+ return group('chatgpt-json',panel('ChatGPT in your browser',
+  el('p','','Copy a prompt, paste it into ChatGPT, then paste the JSON reply here. Start with a sample to use this method in Guided setup.'),
+  liveField('chatgpt-json-status'),
+  actionRow(opButton('Copy sample prompt','Opening ChatGPT…','chatgpt-copy-test','chatgpt-json',api.chatgptCopy,'',{args:[true],
+   success:'Sample prompt copied. Paste it into ChatGPT.'}),
+   opButton('Copy track batch','Opening ChatGPT…','chatgpt-copy-batch','chatgpt-json',api.chatgptCopy,'',{args:[false],
+    success:'Batch prompt copied. Paste it into ChatGPT.'})),
+  field,actionRow(button('Import JSON',()=>invoke('chatgpt-import','chatgpt-json','Importing classifications…',api.chatgptImport,{
+   args:[input.value],success:r=>r.test?'Sample verified. ChatGPT browser mode is ready.':r.applied+' classifications saved · '+r.unresolved+' unresolved.',
+   after:()=>{input.value='';},
+  }), 'primary'),opButton('Clear pending batch','Clearing batch…','chatgpt-discard','chatgpt-json',api.chatgptDiscard,'',{success:'Pending batch cleared.'}))));
+}
+function recommendationsPanel(){
+ const [field,input]=responseBox('Paste recommendations from ChatGPT');
+ const saved=new Set(offline().map(t=>t.id));
+ return group('recommendations',panel('Discover new songs',
+  el('p','','Get recommendations based on your most-played music. Save a song when Jamendo has a unique match with download permission.'),
+  actionRow(state.settings.aiProvider==='chatgpt'?opButton('Suggest songs','Getting recommendations…','recommend','recommendations',api.recommend,'primary',{success:n=>n+' new songs suggested.'}):null,
+   opButton('Copy recommendation prompt','Opening ChatGPT…','recommend-copy','recommendations',api.recommendCopy,'',{success:'Prompt copied. Paste it into ChatGPT.'})),
+  el('details','details',el('summary','','Import recommendations'),field,actionRow(button('Import suggestions',()=>invoke(
+   'recommend-import','recommendations','Importing suggestions…',api.recommendImport,{args:[input.value],success:n=>n+' new songs suggested.',after:()=>{input.value='';}})))),
+  ...(state.recommendations||[]).map(item=>group('recommend-'+item.id,el('div','queue-item',
+   el('div','queue-row',el('strong','',item.title+' · '+item.artist),
+    saved.has(item.id)?button('Play',()=>play(item.id),'','play'):
+    opButton('Save licensed audio','Finding licensed audio…','recommend-'+item.id,'recommend-'+item.id,api.recommendSave,'',{
+     args:[item.id],disabled:!state.settings.jamendoId,success:'Song saved to your offline library.'})),el('p','',item.reason)))),
+  (state.recommendations||[]).length&&!state.settings.jamendoId?el('p','','Add a Jamendo client ID in Settings to look for licensed audio.'):null));
+}
 function wizardPage(index) {
  switch(index){
  case 0:return [stepHeading(index,'Welcome to AJOSH','Start with a quick check of your computer and the tools you already have.'),
   group('welcome',panel('Your computer',systemDetails(),liveField('existing-tools'),actionRow(opButton('Check my computer','Checking computer…','system-check','welcome',api.systemCheck,'primary',{icon:'chip',success:'System check complete.'}))))];
- case 1:return [stepHeading(index,'Bring your listening history','AJOSH uses watch events from a local Google Takeout file.'),
+ case 1:return [stepHeading(index,'Import and count plays','AJOSH counts plays and groups clear song matches on this computer.'),
   group('history',panel('YouTube and YouTube Music',liveField('import-count'),
    actionRow(opButton('Import history','Importing history…','history-import','history',api.import,'primary',{icon:'plus',success:v=>number(v.added)+' new events imported. Previously imported events were kept.'}),
     opButton('Open Google Takeout','Opening Takeout…','takeout','history',api.takeout,'',{success:'Google Takeout opened in your browser.'})),
    el('details','details',el('summary','','How to export your history'),el('ol','',
     el('li','','In Google Takeout, deselect all services, then select YouTube and YouTube Music.'),
     el('li','','Under All YouTube data included, select history. In Multiple formats choose JSON for history.'),
-    el('li','','Create the export, unzip it, then import watch-history.json.')))))];
- case 2:return [stepHeading(index,'Set up local AI','AJOSH identifies songs with a model that runs on your computer.'),
+    el('li','','Create the export, unzip it, then import watch-history.json.'))))),localPreviewPanel()];
+ case 2:{cache.delete('chatgptAccount');const account=el('div');account.id='chatgptAccount';return [stepHeading(index,'Choose how to review tracks','AJOSH can count plays and identify clear songs locally. Choose an AI provider if you want help with unclear tracks.'),
+  group('rules',panel('Local rules',liveField('rules-state'),
+   actionRow(opButton('Use local rules only','Selecting local rules…','use-rules','rules',api.useLocalRules,'primary',{success:'Local rules selected. You can review unclear tracks yourself.'})))),
+  account,chatgptJsonPanel(),
   group('local-ai',panel('Ollama and a local model',liveField('runtime'),liveField('model-choice'),
    actionRow(installButton('Set up or verify local AI','Setting up local AI…','ai-setup','local-ai',api.aiSetup,()=>{
     const r=state.runtime;return r?.available&&r.models.includes(recommendedModel());
-   }),opButton('Check local AI','Checking runtime…','runtime-check','local-ai',api.aiStatus,'',{success:r=>r.available?'Ollama responded. Verify inference to continue.':'Ollama is offline. Use setup to start or install it.'}))))];
+   }),opButton('Check local AI','Checking runtime…','runtime-check','local-ai',api.aiStatus,'',{success:r=>r.available?'Ollama responded. Verify inference to continue.':'Ollama is offline. Use setup to start or install it.'}))))];}
  case 3:return [stepHeading(index,'Tune the workload','Choose how much of your computer AJOSH can use while it identifies your music.'),performanceForm('performance')];
- case 4:return [stepHeading(index,'Test song classification','AJOSH selects up to ten tracks and checks whether the model returns usable classifications.'),
-  group('ai-test',panel('Test results',liveField('test-summary'),el('div','test-list'),
-   actionRow(opButton('Run AI test','Analyzing songs…','ai-test','ai-test',api.aiTest,'primary',{args:[false],success:r=>r.completed+' validated responses.'}),
-    opButton('Retry unresolved or failed','Retrying tracks…','ai-test-retry','ai-test',api.aiTest,'',{args:[true],icon:'repeat',success:r=>r.completed+' responses validated on retry.'}))))];
+ case 4:return [
+  stepHeading(index,'Review unclear tracks','Review eligible tracks with unclear song titles, missing artists, or uncertain music status.'),
+  trackReviewPanel(),state.settings.aiProvider==='chatgpt-json'?chatgptJsonPanel():null,
+  state.reviewAvailable&&!['chatgpt-json','rules'].includes(state.settings.aiProvider)?group('ai-test',el('details','details panel',
+   el('summary','','Test the provider on up to 10 tracks'),liveField('test-summary'),el('div','test-list'),
+   actionRow(opButton('Run AI test','Reviewing test tracks…','ai-test','ai-test',api.aiTest,'',{args:[false],success:aiReviewMessage}),
+    opButton('Retry unresolved or failed','Retrying tracks…','ai-test-retry','ai-test',api.aiTest,'',{args:[true],icon:'repeat',success:aiReviewMessage})))):null];
  case 5:return [stepHeading(index,'Prepare offline audio','Verify downloads and playback tools, then choose where to save your music.'),
   audioPanel('audio'),group('audio-folder',panel('Music storage',liveField('folder'),actionRow(opButton('Choose music folder','Choosing folder…','choose-folder','audio-folder',api.folder,'',{success:'Music folder saved.'})))),
   group('audio-test',panel('Try one recording',el('p','','Pick a track you have permission to download. You can play it here once it’s saved.'),el('div','test-track') ))];
  case 6:return [stepHeading(index,'Choose your music','Set a minimum play count and optional preferences. AJOSH uses these for the history run.'),criteriaForm('criteria')];
- case 7:return [stepHeading(index,'Build your offline library','AJOSH will identify tracks, apply your selection, save permitted recordings and make them available for playback.'),bulkPanel('guided-bulk')];
+ case 7:return [stepHeading(index,'Preview and save your music','Check which recordings can be saved with your current selection and acquisition scope.'),bulkPanel('guided-bulk'),
+  el('details','details panel',el('summary','','Review tracks before saving'),trackReviewPanel(),
+   state.settings.aiProvider==='chatgpt-json'?chatgptJsonPanel():null)];
  case 8:return [stepHeading(index,'Sync future listening','The browser extension is optional. Imported history processing works independently.'),syncPanel('guided-sync')];
  case 9:return [stepHeading(index,'Your setup summary','Your saved recordings are ready in the music library.'),panel('What’s ready',el('div','finish-summary'))];
  default:return [];
@@ -496,18 +619,92 @@ function audioPanel(groupName) {
   actionRow(installButton('Install missing audio tools','Installing audio tools…','audio-setup',groupName,api.audioSetup,()=>state.ffmpeg&&state.youtubeTools?.available),
    opButton('Check audio tools','Checking audio tools…','audio-check',groupName,api.audioCheck,'',{success:r=>r.ffmpeg&&r.youtubeTools.available?'Audio tools verified.':'One or more audio tools are missing.'}))));
 }
+function localPreviewPanel(){
+ const form=el('form','panel',el('h3','','Play-count preview'),
+  control('Minimum plays','minPlays',state.settings.minPlays,{type:'number',min:1,max:1000}),
+  liveField('local-counts'),
+  el('details','details',el('summary','','See songs and their contributing uploads'),el('div','guide-items')));
+ form.querySelector('.guide-items').dataset.guideList='counts';
+ form.append(formAction(form,'guide-minimum','local-preview','Apply minimum','Updating play-count preview…',api.settings,v=>[v,'criteria'],'Play-count preview updated.'));
+ return group('local-preview',form);
+}
+function selectedProvider(){
+ return {chatgpt:'ChatGPT',ollama:'Ollama','chatgpt-json':'ChatGPT in your browser',rules:'Local rules'}[state.settings.aiProvider]||'Ollama';
+}
+const pendingReview=()=>tracks.filter(t=>t.plays>=state.settings.minPlays&&t.reviewState==='pending');
+function aiReviewMessage(result){
+ return number(result.songs)+' songs identified · '+number(result.other)+' other videos · '+number(result.unclear)+' still unclear · '+number(result.failed)+' failed'+
+  (result.remaining?' · '+number(result.remaining)+' waiting':'');
+}
+function trackReviewPanel(){
+ const list=el('div','guide-items');list.dataset.guideList='review';
+ const b=button('Review with AI',async()=>{
+  const pending=pendingReview();
+  if(!pending.length)return;
+  const provider=selectedProvider();
+  const fields=provider==='Ollama'?'Ollama uses titles, artist or channel names, and track IDs locally.':
+   provider+' will receive titles, artist or channel names, temporary IDs, and any known music category. Play counts stay on this computer.';
+  if(await confirmAction('Review '+number(pending.length)+' '+(pending.length===1?'track':'tracks')+' with '+provider+'?',fields)){
+   invoke('review-tracks','track-review','Starting '+provider+' review…',api.reviewTracks,{args:[pending.map(t=>t.id)],success:aiReviewMessage});
+  }
+ },'primary');
+ prepare(b,'review-tracks','Reviewing tracks…');
+ const retry=opButton('Requeue failed reviews','Requeuing reviews…','review-requeue','track-review',api.retryAIFailures,'',{
+  success:n=>n+' failed tracks are eligible for review again.'});
+ return group('track-review',panel('Track review',liveField('review-counts'),liveField('review-data'),liveField('review-result'),
+  actionRow(b,retry),list));
+}
+function guideList(node, items, review){
+ const method={rules:'Identified by rules',ai:'Reviewed with AI',manual:'Edited manually',mixed:'Matched from multiple sources'};
+ const reviewStatus={pending:'Ready for AI review',reviewed:'Still needs manual review',failed:'AI review failed',linked:'Source or audio already linked'};
+ const key=JSON.stringify(items.map(t=>[t.id,t.title,t.artist,t.plays,t.review,t.reviewState,t.uploads]));
+ if(node.dataset.rows===key)return;
+ const sameList=node.dataset.rows!=null;
+ node.dataset.rows=key;
+ let page=sameList?Number(node.dataset.page||0):0;
+ function render(){
+  const paginated=items.slice(page*12,(page+1)*12);
+  node.dataset.page=page;
+  node.replaceChildren(...(paginated.length?paginated.map(t=>{
+   const line=el('div','queue-row',el('strong','',t.title),el('span','',number(t.plays)+' plays'),
+    review?button('Review details',()=>openTrack(t.id)):null);
+   const detail=review?el('p','',[...t.review,reviewStatus[t.reviewState]].filter(Boolean).join(' · ')):
+    el('details','details',el('summary','',t.artist+' · '+t.uploads.length+' '+(t.uploads.length===1?'upload':'uploads')),
+     ...t.uploads.map(upload=>el('div','guide-upload',el('span','',upload.title),
+      el('small','',number(upload.plays)+' plays'+(upload.channel?' · '+upload.channel:'')+' · '+(method[upload.method]||'Counted locally')))));
+   return el('div','queue-item',line,detail);
+  }):[el('p','',review?'No tracks need review at this minimum.':'No identified songs meet this minimum yet.')]));
+  if(items.length>12)node.append(actionRow(
+   button('Previous',()=>{if(page>0){page--;render();}}),
+   el('span','','Page '+(page+1)+' of '+Math.ceil(items.length/12)),
+   button('Next page',()=>{if((page+1)*12<items.length){page++;render();}})));
+ }
+ page=Math.min(page,Math.max(0,Math.ceil(items.length/12)-1));
+ render();
+}
+function downloadBreakdown(summary,completed){
+ if(!summary)return '';
+ const fields=completed?{saved:'saved this run',alreadySaved:'already offline',ready:'ready to save',noSource:'without a permitted source',
+  needsLookup:'awaiting a source search',waiting:'awaiting retry',needsAttention:'need download review',review:'need song identification',filtered:'outside language or genre selection',failed:'failed attempts'}:
+  {ready:'ready to attempt',alreadySaved:'already offline',noSource:'without a permitted source',
+   needsLookup:'awaiting a source search',waiting:'awaiting retry',needsAttention:'need download review',review:'need song identification',filtered:'outside language or genre selection'};
+ return Object.entries(fields).filter(([key])=>summary[key]||key===(completed?'saved':'ready'))
+  .map(([key,label])=>number(summary[key])+' '+label).join(' · ');
+}
 function bulkPanel(groupName) {
  const s=state.settings;
- const form=el('form','panel',el('h3','','Analyze and save your songs'),liveField('bulk-plan'),
+ const form=el('form','panel',el('h3','','Download preview'),liveField('bulk-plan'),liveField('last-download'),
   el('p','','Use approved direct sources by default. Expand the scope only when you have permission to download all eligible YouTube recordings in your selection.'),
   el('div','form-grid',control('Acquisition scope','scope',state.wizard?.scope||'approved',{choices:[['approved','Approved sources only'],['permitted-history','Include permitted YouTube recordings']]})),
   check('I have the required download permissions for the selected scope','approved',false));
- const b=button('Analyze & download my music',null,'primary');b.type='submit';prepare(b,'history-start','Starting automation…');
- form.append(actionRow(b,opButton('Resume','Resuming automation…','resume',groupName,api.resume,'',{success:r=>number(r?.saved)+' new tracks saved.'})));
+ const b=button('Save selected music',null,'primary');b.type='submit';prepare(b,'history-start','Preparing downloads…');
+ form.dataset.downloadPreview='true';
+ form.querySelector('[name=scope]').addEventListener('change',()=>updateDownloadPreview());
+ form.append(actionRow(b,info('Saves eligible recordings in the permitted scope shown above.'),opButton('Resume','Resuming automation…','resume',groupName,api.resume,'',{success:r=>r?.summary?downloadBreakdown(r.summary,true):number(r?.saved)+' new tracks saved.'})));
  form.onsubmit=e=>{
   e.preventDefault();const v=formValues(form);
   if(!v.approved){feedback.set(groupName,{message:'Confirm permissions for the selected scope before starting.',tone:'warn'});local('Waiting for acquisition scope confirmation');paintFeedback();return;}
-  invoke('history-start',groupName,'Starting automation…',api.historyStart,{args:[v.scope,true],success:r=>number(r.saved)+' new tracks saved. Review your offline library.'});
+  invoke('history-start',groupName,'Starting automation…',api.historyStart,{args:[v.scope,true],success:r=>downloadBreakdown(r.summary,true)});
  };
  return group(groupName,form);
 }
@@ -516,7 +713,7 @@ function maybeCheckStep() {
  const index=state.wizard?.current??0;
  if(lastWizardStep===index)return;lastWizardStep=index;
  if(index===0&&!state.system&&!state.wizard.evidence?.welcome)invoke('system-check','welcome','Checking your computer…',api.systemCheck,{success:'System check complete.'});
- if(index===2&&!state.runtime)invoke('runtime-check','local-ai','Checking local AI…',api.aiStatus,{success:r=>r.available?'Ollama is running. Verify inference to continue.':'Ollama is offline. Use guided setup to continue.'});
+ if(index===2&&state.settings.aiProvider==='ollama'&&!state.runtime)invoke('runtime-check','local-ai','Checking local AI…',api.aiStatus,{success:r=>r.available?'Ollama is running. Verify inference to continue.':'Ollama is offline. Use guided setup to continue.'});
  if(index===5&&!state.wizard.completed.includes('audio'))invoke('audio-check','audio','Checking audio tools…',api.audioCheck,{success:r=>r.ffmpeg&&r.youtubeTools.available?'Audio tools verified.':'Install the missing audio tools to continue.'});
 }
 function wizardMove(action) {
@@ -526,8 +723,44 @@ function wizardMove(action) {
   else {$('body').scrollTop=0;maybeCheckStep();}
  }});
 }
+function updateDownloadPreview(){
+ for(const form of document.querySelectorAll('[data-download-preview]')){
+  const scope=form.querySelector('[name=scope]').value;
+  const preview=form.querySelector('[data-live="bulk-plan"]');
+  const last=form.querySelector('[data-live="last-download"]');
+  const previous=(state.wizard?.lastDownload||state.wizard?.evidence?.automation)?.summary;
+  const previewText=downloadBreakdown(state.downloadPreview?.[scope],false);
+  const lastText=previous?'Last run · '+downloadBreakdown(previous,true):'';
+  if(preview.textContent!==previewText)preview.textContent=previewText;
+  if(last.textContent!==lastText)last.textContent=lastText;
+ }
+}
 function updateWizardResults(){
  const w=state.wizard||{evidence:{}};
+ if(document.getElementById('chatgptAccount'))mount('chatgptAccount',JSON.stringify([state.chatgpt,state.settings.aiProvider,state.settings.chatgptModel]),chatgptPanel);
+ const listening=state.listening||{};
+ const min=state.settings.minPlays;
+ const minimum=tracks.filter(t=>t.plays>=min);
+ for(const node of document.querySelectorAll('[data-guide-list]')){
+  const review=node.dataset.guideList==='review';
+  guideList(node,minimum.filter(t=>review?!!t.reviewState:t.kind==='music'&&!t.reviewState),review);
+ }
+ const canReview=state.reviewAvailable&&state.settings.aiProvider!=='chatgpt-json'&&state.settings.aiProvider!=='rules';
+ const review=document.querySelector('[data-op="review-tracks"]');
+ if(review){
+  const paused=state.aiStats?.status==='paused'&&state.aiStats.provider===selectedProvider();
+  review.querySelector('.operation-original').textContent=paused?'Resume AI review':'Review with AI';
+  review.closest('.actions').hidden=!canReview;
+  review.dataset.disabled=String(!pendingReview().length);
+ }
+ paintLive('rules-state',state.settings.aiProvider==='rules'?'Selected. Track counts and clear matches are processed on this computer.':'Use the local workflow and review unclear tracks yourself.');
+ paintLive('local-counts',number(state.total)+' plays imported · '+number(listening.groupedUploads)+' repeat uploads grouped · '+
+  number(listening.atMinimum)+' songs or unclear entries meet '+min+' plays'+(listening.other?' · '+number(listening.other)+' other videos excluded':''));
+ paintLive('review-counts',number(listening.rules)+' identified by rules · '+number(listening.reviewed)+' previously identified · '+
+  number(listening.needsReview)+' need review');
+ paintLive('review-data',canReview?selectedProvider()+' · '+number(pendingReview().length)+' ready for AI review. Uses titles, artist or channel names, track IDs and the known music category.':
+  state.settings.aiProvider==='chatgpt-json'?'Copy a batch below to review eligible tracks in ChatGPT.':'Open an entry to edit it, or continue with identified songs.');
+ paintLive('review-result',state.aiStats?.finished?(state.aiStats.provider||'Last AI review')+' · '+aiReviewMessage({...state.aiStats,unclear:state.aiStats.unclear??state.aiStats.unresolved}):'');
  const sample=document.querySelector('.test-list');
  const t=w.evidence?.test;
  if(sample){
@@ -552,12 +785,12 @@ function updateWizardResults(){
      invoke('sample-download','audio-test','Downloading sample…',api.youtubeSingle,{args:[t.id,true],success:r=>r?.saved?'Sample saved. Select it again to play.':'See the download queue for the sample status.'});
     }
    },'primary','play');prepare(b,'sample-download','Downloading sample…');
-   target.replaceChildren(el('div','form-grid',choice),actionRow(b));
+   target.replaceChildren(el('div','form-grid',choice),actionRow(b,info('Plays an offline track or tries to save the selected permitted recording.')));
   }
  }
  const summary=document.querySelector('.finish-summary');
  if(summary){
-  const data=[['Local AI',w.evidence?.ai?.model||'Awaiting verification'],['Music acquisition',state.ffmpeg&&state.youtubeTools?.available?'Verified':'Check audio tools'],
+  const data=[['AI provider',w.evidence?.ai?.model||'Awaiting verification'],['Music acquisition',state.ffmpeg&&state.youtubeTools?.available?'Verified':'Check audio tools'],
    ['Watch events',number(state.total)],['Identified songs',number(known().length)],['Saved offline',number(offline().length)],['Performance mode',state.settings.performanceMode],
    ['Schedule',state.settings.master?'Enabled':'Paused'],['Browser sync',state.extensionLastSync?'Playback verified':'Optional setup deferred'],['Music folder',state.settings.folder]];
   const k=JSON.stringify(data);if(summary.dataset.rows!==k){summary.dataset.rows=k;summary.replaceChildren(infoList(data));}
@@ -580,7 +813,7 @@ function drawDownloads() {
   const downloadList=view.map(t=>group('download-'+t.id,el('div','queue-item',el('div','queue-row',
    trackName(t),t.download?button('Play',()=>play(t.id),'','play'):
     opButton(t.job?.status==='failed'?'Retry':'Download','Downloading…','download-'+t.id,'download-'+t.id,api.download,'primary',{args:[t.id],success:'Saved and ready for playback.',icon:'download'})),
-   el('p','',t.download?'Saved offline':t.job?.message||'Authorized source ready'))));
+   el('p','',t.download?'Saved offline':t.job?.message||'Authorized source ready'),transferSlot(t.id))));
   const queueBox=group('download-queue',panel('Retrieval queue',
    el('p','',number(q.waiting)+' waiting · '+number(q.saved)+' saved · '+number(q.failed)+' failed · '+number(q.review)+' to review · '+number(q.skipped)+' skipped'),
    actionRow(opButton('Process queued downloads','Processing queue…','run-queue','download-queue',api.queueRun,'',{success:r=>r?number(r.saved)+' tracks saved.':'No authorized downloads are enabled.'}))));
@@ -594,7 +827,7 @@ function drawDownloads() {
     const retry=q.status==='failed'||q.status==='retry'||q.status==='waiting-review';
     return group('queue-'+q.id,el('div','queue-item',el('div','queue-row',el('strong','',title+' · '+q.status),
      retry?opButton('Retry','Retrying…','queue-'+q.id,'queue-'+q.id,api.youtubeRetry,'',{args:[q.id],success:x=>x?.saved?'Audio retrieved.':'Queue updated.'}):null),
-     el('p','',q.message||'')));
+     el('p','',q.message||''),transferSlot(q.id)));
    })].filter(Boolean);
  });
 }
@@ -679,7 +912,7 @@ function drawTrackDialog(t){
    },'primary','download'):null;
   if(getAudio&&!t.download&&!t.source)prepare(getAudio,'video-'+t.id,'Downloading…');
   const primary=group('track-'+t.id,panel('Playback and actions',actionRow(getAudio,favButton(t),
-   opButton('Original on YouTube','Opening YouTube…','youtube-'+t.id,'track-'+t.id,api.youtube,'',{args:[t.id],success:'Opened the source video.'}),
+   t.videoIds.length?opButton('Original on YouTube','Opening YouTube…','youtube-'+t.id,'track-'+t.id,api.youtube,'',{args:[t.id],success:'Opened the source video.'}):null,
    t.download?opButton(t.enhanced?'Enhance again':'Enhance audio','Creating enhanced copy…','enhance-'+t.id,'track-'+t.id,api.enhance,'',{args:[t.id],disabled:!state.ffmpeg,success:'Enhanced copy saved.'}):null),t.download&&!state.ffmpeg?el('p','','Verify FFmpeg in Settings to enhance audio.'):null));
   const stack=el('div','stack',primary);
   if(!t.download){
@@ -690,9 +923,13 @@ function drawTrackDialog(t){
    stack.append(group('source-'+t.id,form));
   }
   if(!t.download&&!t.source){
-   const classify=el('form','panel',el('h3','','Classification'),el('div','form-grid',control('Classification','kind',t.kind,{choices:[['unknown','Needs review'],['music','Music'],['other','Other video']]})));
-   classify.append(formAction(classify,'manual-'+t.id,'classify-'+t.id,'Save classification','Saving classification…',api.classify,v=>[t.id,v.kind],'Classification saved.'));
-   classify.append(actionRow(opButton('Ask local AI','Classifying song…','track-ai-'+t.id,'classify-'+t.id,api.aiTrack,'',{args:[t.id],success:'Local AI returned a classification.'})));
+   const classify=el('form','panel',el('h3','','Track details'),
+    t.review?.length?el('p','',t.review.join(' · ')):null,
+    el('div','form-grid',control('Song title','title',t.title,{maxLength:200}),
+     control('Artist','artist',t.artist==='Unknown artist'?'':t.artist,{maxLength:200}),
+     control('Classification','kind',t.kind,{choices:[['unknown','Needs review'],['music','Music'],['other','Other video']]})));
+   classify.append(formAction(classify,'manual-'+t.id,'classify-'+t.id,'Save track details','Saving track details…',api.classify,v=>[t.id,v.kind,v.title,v.artist],'Track details saved.'));
+   if(t.reviewState&&state.reviewAvailable&&!['chatgpt-json','rules'].includes(state.settings.aiProvider))classify.append(actionRow(opButton('Classify with AI','Classifying song…','track-ai-'+t.id,'classify-'+t.id,api.aiTrack,'',{args:[t.id],success:'AI returned a classification.'})));
    stack.append(group('classify-'+t.id,classify));
   }
   const lists=Object.values(state.playlists||{});
@@ -798,15 +1035,16 @@ function updateLive(){
  paintLive('import-count',number(state.total)+' watch events · '+number(tracks.length)+' grouped tracks'+(state.total?'. Your imported history is ready.':'. Import a Takeout file to continue.'));
  paintLive('runtime',r?.available?'Ollama is running · '+(r.models.join(', ')||'No installed models'):r?'Ollama is offline.':'Local AI has yet to be checked.');
  paintLive('model-choice','Model to use: '+recommendedModel()+(w.evidence?.ai?.model?' · Verified: '+w.evidence.ai.model:''));
- paintLive('perf-recommend',sys?'Recommended for this computer: '+sys.recommendation+'.':'Balanced is the default. Eco reduces memory usage.');
- paintLive('allocation',r?.processor||'CPU/GPU allocation is available once Ollama loads the model.');
- const policy=state.effectivePolicy;
- paintLive('policy',policy?'Effective limit: '+policy.batch+' tracks per request · '+policy.parallel+' in flight'+(policy.paused?' · '+policy.reason:''):'Policy is being checked.');
+ paintLive('chatgpt-json-status',state.manualBatch?state.manualBatch.count+' tracks waiting for a JSON reply.':number(state.aiEligible)+' eligible tracks. Up to 40 per prompt.');
+ paintLive('perf-recommend',s.aiProvider==='rules'?'These settings apply when using Ollama. Local play counting runs on this computer.':s.aiProvider==='chatgpt-json'?'Copy and import batches in the ChatGPT browser panel.':s.aiProvider==='chatgpt'?'Cloud AI uses one batch at a time. The modes below apply to Ollama.':sys?'Recommended for this computer: '+sys.recommendation+'.':'Balanced is the default. Eco reduces memory usage.');
+ paintLive('allocation',s.aiProvider==='chatgpt'?'Classification runs on your ChatGPT plan.':s.aiProvider==='chatgpt-json'?'Classification runs in your ChatGPT browser tab.':r?.processor||'CPU/GPU allocation is available once Ollama loads the model.');
+ const policy=['chatgpt-json','rules'].includes(s.aiProvider)?null:state.effectivePolicy;
+ paintLive('policy',policy?'Effective limit: '+policy.batch+' tracks per request · '+policy.parallel+' in flight'+(policy.paused?' · '+policy.reason:''):s.aiProvider==='rules'?'No AI batches in local mode.':'ChatGPT browser mode handles up to 40 tracks per prompt.');
  const test=w.evidence?.test;
- paintLive('test-summary',test?number(test.usable)+' usable · '+number(test.failed)+' failed · '+number(test.unresolved)+' unresolved':'Run the test to check your local model.');
+ paintLive('test-summary',test?number(test.usable)+' usable · '+number(test.failed)+' failed · '+number(test.unresolved)+' unresolved':'Run the test to check the selected AI provider.');
  paintLive('audio-tools','yt-dlp '+(state.youtubeTools?.available?'detected':'missing')+' · FFmpeg and FFprobe '+(state.ffmpeg?'detected':'missing'));
  paintLive('folder',s.folder);
- paintLive('bulk-plan',number(q.music)+' identified songs match · '+number(q.review)+' may need classification · '+number(q.saved)+' already saved');
+ updateDownloadPreview();
  paintLive('sync-state',state.extensionLastSync?'Playback event received '+new Date(state.extensionLastSync).toLocaleString():state.extensionPairedAt?'Browser paired. Waiting for a playback event.':'Waiting for browser pairing.');
  paintLive('schedule',(s.master?'Schedule enabled':'Schedule paused')+(state.lastRun?' · Last run '+new Date(state.lastRun).toLocaleString():s.auto||s.aiAuto||s.youtubeHistoryAuto||s.youtubeAuto?' · Waiting for the next check':' · Background music processing can be enabled here'));
  paintLive('startup',s.startup?'Start with Windows is enabled.':'Start with Windows is disabled.');

@@ -1,4 +1,4 @@
-# AJOSH Music Agent v0.5.0
+# AJOSH Music Agent v0.6.0-beta.3
 
 **Private by AJOSH.**
 
@@ -11,7 +11,17 @@ AJOSH is a Windows desktop music assistant and offline player. Import YouTube an
 3. In `AJOSH-MusicAgent`, run `Setup-AJOSH.exe` and choose **Install and launch**.
 4. Open **Guided setup**. Returning listeners can also open their existing library from Home.
 
-The included unsigned EXE launches the existing graphical PowerShell setup. Setup smoke-tests the renderer in a disposable profile and reuses a compatible Electron 45.5.0 runtime. A fresh setup can fetch that runtime from Electron’s official release. No npm installation is required for regular Windows setup. The archive ships the complete source, launcher and setup scripts. [START-HERE.txt](START-HERE.txt)
+The unsigned EXE verifies the bundled setup script's SHA-256 fingerprint before launching it with a child-process-only PowerShell policy. This handles scripts marked as downloaded without changing stored execution policies or removing Internet-zone markers. Administrator Group Policy remains in force. Keep the EXE and its matching script together; rebuild the launcher after editing the script. Setup smoke-tests the renderer in a disposable profile and reuses a compatible Electron 45.5.0 runtime. A fresh setup can fetch that runtime from Electron’s official release. No npm installation is required for regular Windows setup. [START-HERE.txt](START-HERE.txt)
+
+## Optional AI review
+
+The Groq connection and Cloudflare Worker integration have been removed. Older Groq selections migrate to local rules with automatic AI turned off; tracks, downloads, playlists, and saved metadata are retained. ChatGPT, manual ChatGPT JSON, Ollama, and local rules remain available. No replacement cloud provider is selected automatically.
+
+ChatGPT sign-in and model discovery do not prove that inference works. **Verify and use ChatGPT** must complete the sample classification before ChatGPT is selected. Responses requests use message-array input with `store: false` and `stream: true`. Failed requests show a bounded explanation, provider code/parameter, and request ID when available, with credentials and full request input redacted. Interrupted or failed streams never count as verification. See [OpenAI's plan-usage requirements](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) and [error handling guidance](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery).
+
+Guided setup counts and groups clear tracks locally. Choose local rules only, or request optional review of unclear titles, missing artists, and ambiguous entries with Ollama or ChatGPT. The download preview shows ready, already offline, and source or retry counts before saving. Guided downloads and AI review run as separate actions. Continue with ChatGPT opens system-browser sign-in. Select an available model and verify it to classify eligible songs using the connected plan. The browser workflow copies a sample or a batch of up to 40 track titles and artist names, then imports the returned JSON. Classifications are saved as batches complete.
+
+Music insights can generate recommendations using a verified ChatGPT connection or import suggestions from the ChatGPT browser. With a Jamendo client ID in Settings, select Save licensed audio to save a uniquely matching recording with explicit download permission. Guided setup and Downloads show progress for classification, active transfers, and the download batch.
 
 ## Guided setup
 
@@ -21,10 +31,10 @@ The included unsigned EXE launches the existing graphical PowerShell setup. Setu
 | 2. Listening history | Import Takeout JSON or continue with history already on disk. |
 | 3. Local AI | Reuse or install Ollama and a compatible Qwen model. AJOSH verifies a real inference response. |
 | 4. Performance | Apply Eco, Balanced or Turbo. Advanced limits control the number of tracks per request and in-flight requests. |
-| 5. Classification test | Test up to ten tracks and review usable, unresolved and failed results. |
+| 5. Track review | Test up to ten tracks and review usable, unresolved and failed results. |
 | 6. Audio tools | Verify yt-dlp, FFmpeg and FFprobe, choose storage, and optionally test a permitted recording. |
 | 7. Music selection | Set plays, language, genre, uncertainty, original audio quality, storage cap and scheduling preferences. |
-| 8. History automation | Confirm acquisition scope and choose **Analyze & download my music**. |
+| 8. History automation | Confirm acquisition scope and choose **Save selected music**. |
 | 9. Browser sync | Pair the optional Chrome or Edge extension and verify a playback event, or skip the step. |
 | 10. Setup complete | Review readiness and open the music library. |
 
@@ -51,6 +61,7 @@ An existing unpacked extension can be reloaded from its browser extension page a
 ## Development and verification
 
 - `npm test` runs Node tests using local fixtures. A real FFmpeg test probes WAV audio and makes a playable FLAC copy when FFmpeg is installed.
+- On Windows with Go installed, `npm run test:launcher:win` tests script integrity and a harmless downloaded-script fixture. `npm run build:launcher:win` rebuilds `Setup-AJOSH.exe` with the current setup script fingerprint. `Setup-AJOSH.exe --check-integrity` checks the packaged pair without opening setup.
 - `node test/browser-check.cjs /optional/screenshots` runs the repeatable Playwright fixture checks when Playwright and Chromium are installed. Set `AJOSH_CHROMIUM` to the Chromium executable if needed.
 - `npm install`, `npm run install:electron` and `npm start` are the developer workflow. `npm run dist:win` is the optional x64 NSIS packaging command. See the verification record for the packaged launcher’s scope.
 - [TEST-RESULTS.txt](TEST-RESULTS.txt) records the release’s actual runs. [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) lists the Windows checks still due. [HANDOVER-v0.5.0.md](HANDOVER-v0.5.0.md) covers internals and upgrade details.

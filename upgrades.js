@@ -1,7 +1,16 @@
 const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {spawn}=require('node:child_process');const core=require('./core');
-const extras={master:true,discover:false,enhance:false,preset:'balanced',format:'original',modelChoice:'auto',jamendoId:'',startup:false,performanceMode:'balanced',youtubeAuto:false,youtubeHistoryAuto:false,youtubePermission:false,wizardStep:0,languages:[],genres:[],excludeUncertain:true,quality:'best',maxStorage:0,batchLimit:0,parallelLimit:0};
-function migrate(s){return {...s,token:s.token||require('node:crypto').randomBytes(32).toString('hex'),settings:{...extras,...s.settings},favorites:s.favorites||{},enhanced:s.enhanced||{},jobs:s.jobs||{},metadata:s.metadata||{},aiFailures:s.aiFailures||{},aiStats:s.aiStats||{},youtubeQueue:s.youtubeQueue||{},videoDownloads:s.videoDownloads||{},extensionLastSync:s.extensionLastSync||null,wizard:s.wizard||require('./wizard').defaults(),playlists:s.playlists||{},schema:2};}
+const extras={master:true,discover:false,enhance:false,preset:'balanced',format:'original',modelChoice:'auto',aiProvider:'ollama',jamendoId:'',startup:false,performanceMode:'balanced',youtubeAuto:false,youtubeHistoryAuto:false,youtubePermission:false,wizardStep:0,languages:[],genres:[],excludeUncertain:true,quality:'best',maxStorage:0,batchLimit:0,parallelLimit:0};
+function migrate(s){
+ const settings={...extras,...s.settings};
+ const wizard=s.wizard?{...s.wizard,evidence:{...s.wizard.evidence}}:require('./wizard').defaults();
+ if(settings.aiProvider==='groq'){
+  // Retired cloud connections must not silently start using another AI provider.
+  settings.aiProvider='rules';settings.aiAuto=false;
+  delete wizard.evidence.ai;delete wizard.evidence.test;delete wizard.evidence.reviewSkipped;
+ }
+ return {...s,token:s.token||require('node:crypto').randomBytes(32).toString('hex'),settings,favorites:s.favorites||{},enhanced:s.enhanced||{},jobs:s.jobs||{},metadata:s.metadata||{},aiFailures:s.aiFailures||{},aiStats:s.aiStats||{},youtubeQueue:s.youtubeQueue||{},videoDownloads:s.videoDownloads||{},extensionLastSync:s.extensionLastSync||null,wizard,playlists:s.playlists||{},schema:2};
+}
 const {locate,install}=require('./tools-windows');
 function exec(name,args,{signal,onLine=()=>{},timeout=180000}={}){return new Promise((resolve,reject)=>{let out='',err='',settled=false;const p=spawn(locate(name),args,{windowsHide:true,stdio:['ignore','pipe','pipe'],signal});const timer=setTimeout(()=>{p.kill();finish(Error(name+' timed out'));},timeout);function finish(e,v){if(settled)return;settled=true;clearTimeout(timer);e?reject(e):resolve(v);}p.stdout.on('data',b=>{out=(out+b).slice(-2e6);onLine(String(b));});p.stderr.on('data',b=>{err=(err+b).slice(-2e5);onLine(String(b));});p.on('error',finish);p.on('close',c=>finish(c===0?null:Error(name+' failed ('+c+'): '+err.slice(-400)),out));});}
 async function ffStatus(){try{await exec('ffmpeg',['-version']);await exec('ffprobe',['-version']);return true;}catch{return false;}}

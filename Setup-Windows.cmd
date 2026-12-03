@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-start "" wscript.exe "%~dp0Setup-AJOSH.vbs"
+start "" "%~dp0Setup-AJOSH.exe"
